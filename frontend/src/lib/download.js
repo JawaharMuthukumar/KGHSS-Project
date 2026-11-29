@@ -12,7 +12,7 @@ export function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Download a CSV (or any file) from the API with the signed-in user's token. */
+/** Download an Excel (or any) file from the API with the signed-in user's token. */
 export async function downloadFile(path, { query, filename } = {}) {
   const blob = await api.getBlob(path, { query });
   saveBlob(blob, filename || path.split("/").pop());

@@ -50,7 +50,7 @@ export default function MyStudents() {
         title="My Class Students"
         description={classCode ? `Class ${classCode}` : undefined}
         actions={
-          classCode && <DownloadButton path="/exports/students.csv" query={{ class_code: classCode }} filename={`students_${classCode}.csv`} />
+          classCode && <DownloadButton path="/exports/students.xlsx" query={{ class_code: classCode }} filename={`students_${classCode}.xlsx`} />
         }
       />
 

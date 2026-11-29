@@ -101,7 +101,7 @@ export default function Teachers() {
               <Icon name="CalendarRange" size={16} />
               Allocation &amp; Timetables
             </Link>
-            <DownloadButton path="/exports/teachers.csv" filename="teachers.csv" className="py-2.5! px-4! text-sm!" />
+            <DownloadButton path="/exports/teachers.xlsx" filename="teachers.xlsx" className="py-2.5! px-4! text-sm!" />
             <button
               type="button"
               onClick={() => setSubjectsOpen(true)}

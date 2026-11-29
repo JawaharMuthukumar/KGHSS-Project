@@ -55,7 +55,7 @@ function PreviewTable({ preview }) {
   );
 }
 
-/** Class teacher: subject teachers' marks sent in the app, plus uploading a subject teacher's CSV file. */
+/** Class teacher: subject teachers' marks sent in the app, plus uploading a subject teacher's Excel file. */
 export default function SubjectSubmissionsPanel({ classCode, onApplied }) {
   const toast = useToast();
   const { data: pending, loading, error, reload } = useApiResource(`/classes/${classCode}/mark-submissions`, { deps: [classCode] });
@@ -132,16 +132,16 @@ export default function SubjectSubmissionsPanel({ classCode, onApplied }) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
           <h2 className="font-heading font-bold text-navy text-sm">Subject teacher marks</h2>
-          <p className="text-xs text-navy/50 mt-0.5">Marks sent by subject teachers, or a CSV file they shared with you. Only that subject is updated.</p>
+          <p className="text-xs text-navy/50 mt-0.5">Marks sent by subject teachers, or an Excel file they shared with you. Only that subject is updated.</p>
         </div>
         <button
           type="button"
           onClick={() => fileInput.current?.click()}
           className="flex items-center gap-1.5 text-sm font-semibold text-navy border border-navy/15 px-4 py-2.5 rounded-full hover:bg-navy/5"
         >
-          <Icon name="Upload" size={15} /> Upload CSV
+          <Icon name="Upload" size={15} /> Upload Excel
         </button>
-        <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => uploadFile(e.target.files?.[0])} />
+        <input ref={fileInput} type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => uploadFile(e.target.files?.[0])} />
       </div>
 
       {error && <Banner tone="error">{error.message}</Banner>}

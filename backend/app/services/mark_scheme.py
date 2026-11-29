@@ -11,6 +11,10 @@ from app.models.entities import AcademicClass, SubjectGroup
 TERMS_MIDDLE = ["1st Mid Term", "Quarterly", "2nd Mid Term", "Half Yearly", "3rd Mid Term", "Annual Exam"]  # 6th–9th
 TERMS_SENIOR = ["1st Mid Term", "Quarterly", "2nd Mid Term", "Half Yearly", "3rd Mid Term", "Revision 1", "Revision 2", "Revision 3"]  # 10th
 TERMS_HSC = [t for t in TERMS_SENIOR if t != "3rd Mid Term"]  # 11th–12th: no 3rd Mid Term
+# The board (public) exam in March, entered after the results (Excel upload by the HM, or Enter Marks). 10th and 12th only.
+PUBLIC_EXAMS = {10: "SSLC Public Exam", 12: "HSC Public Exam"}
+# Every exam name in the order they happen, for lists that mix grades
+ALL_TERMS = list(dict.fromkeys(TERMS_MIDDLE + TERMS_SENIOR + list(PUBLIC_EXAMS.values())))
 
 SINGLE = [("total", "Mark", 100)]
 THEORY_INTERNAL = [("theory", "Theory", 90), ("internal", "Internal", 10)]
@@ -21,7 +25,8 @@ HSC_PRACTICAL_SUBJECTS = {"Physics", "Chemistry", "Biology", "Computer Science"}
 
 
 def terms_for_grade(grade: int) -> list[str]:
-    return TERMS_HSC if grade >= 11 else TERMS_SENIOR if grade == 10 else TERMS_MIDDLE
+    base = TERMS_HSC if grade >= 11 else TERMS_SENIOR if grade == 10 else TERMS_MIDDLE
+    return base + [PUBLIC_EXAMS[grade]] if grade in PUBLIC_EXAMS else base
 
 
 # The school's original higher-secondary groups (P/C/B/M = Physics, Chemistry, Biology, Maths, …) and their

@@ -1,6 +1,4 @@
-"""CSV downloads (open directly in Excel; UTF-8 with BOM so Tamil text shows correctly)."""
-import csv
-import io
+"""Downloads as Excel (.xlsx) files."""
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,15 +13,14 @@ from app.models.entities import (Account, AcademicClass, AttendanceMonth, Attend
     Student, SubjectTeacherAssignment, Teacher)
 from app.services.mark_scheme import mark_passed, subject_components, subjects_for_class
 from app.services.permissions import can_access_class, teacher_profile
+from app.services.excel import table_xlsx
 
 router = APIRouter(prefix="/exports", tags=["Downloads"])
 
 
 def csv_file(name: str, header: list, rows: list[list]) -> Response:
-    out = io.StringIO(); w = csv.writer(out)
-    w.writerow(header); w.writerows([["" if v is None else v for v in r] for r in rows])
-    return Response("﻿" + out.getvalue(), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="{name.replace(" ", "-")}"'})
+    """Every download is an Excel file (.xlsx); the name keeps its stem."""
+    return table_xlsx(name.rsplit(".", 1)[0] + ".xlsx", header, rows)
 
 
 def own_class(db: Session, account: Account, class_code: str | None) -> AcademicClass | None:
@@ -44,7 +41,7 @@ def class_teacher_of(db: Session, cls: AcademicClass) -> Teacher | None:
     return db.get(Teacher, link.teacher_id) if link else None
 
 
-@router.get("/students.csv", summary="Students (one class, or the whole school for the HM)")
+@router.get("/students.xlsx", summary="Students (one class, or the whole school for the HM)")
 def export_students(class_code: str | None = None, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
     cls = own_class(db, account, class_code)
     rows = []
@@ -59,7 +56,7 @@ def export_students(class_code: str | None = None, db: Session = Depends(get_db)
                      "UMIS No", "Address"], rows)
 
 
-@router.get("/teachers.csv", summary="Teachers with their class and subject assignments")
+@router.get("/teachers.xlsx", summary="Teachers with their class and subject assignments")
 def export_teachers(db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
     by_class = {c.id: c for c in db.query(AcademicClass)}
     rows = []
@@ -73,7 +70,7 @@ def export_teachers(db: Session = Depends(get_db), _: Account = Depends(require_
     return csv_file("teachers.csv", ["Name (login)", "Staff ID", "Main Subject", "Phone", "Status", "Class Teacher Of", "Subjects Taught"], rows)
 
 
-@router.get("/class-teachers.csv", summary="Each class with its class teacher")
+@router.get("/class-teachers.xlsx", summary="Each class with its class teacher")
 def export_class_teachers(db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
     rows = []
     for c in ordered_classes(db):
@@ -83,7 +80,7 @@ def export_class_teachers(db: Session = Depends(get_db), _: Account = Depends(re
     return csv_file("class_teachers.csv", ["Class", "Group", "Medium", "Sanctioned Strength", "Students", "Class Teacher", "Phone"], rows)
 
 
-@router.get("/subject-teachers.csv", summary="Who teaches which subject in each class")
+@router.get("/subject-teachers.xlsx", summary="Who teaches which subject in each class")
 def export_subject_teachers(db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
     rows = []
     for c in ordered_classes(db):
@@ -93,7 +90,7 @@ def export_subject_teachers(db: Session = Depends(get_db), _: Account = Depends(
     return csv_file("subject_teachers.csv", ["Class", "Subject", "Teacher", "Phone"], rows)
 
 
-@router.get("/attendance.csv", summary="School attendance summary (HM), or one class's monthly attendance per student")
+@router.get("/attendance.xlsx", summary="School attendance summary (HM), or one class's monthly attendance per student")
 def export_attendance(class_code: str | None = None, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
     cls = own_class(db, account, class_code)
     if not cls:  # school-wide summary
@@ -125,7 +122,7 @@ def export_attendance(class_code: str | None = None, db: Session = Depends(get_d
                     ["Reg No", "Name", "Class", *(label(m) for m in months), "Days Present", "Working Days", "Attendance %"], rows)
 
 
-@router.get("/mark-report.csv", summary="Class mark report for one exam: every subject per student")
+@router.get("/mark-report.xlsx", summary="Class mark report for one exam: every subject per student")
 def export_mark_report(class_code: str, term: str, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
     cls = own_class(db, account, class_code)
     report = class_mark_report(class_code, term, db, account)
@@ -142,7 +139,7 @@ def export_mark_report(class_code: str, term: str, db: Session = Depends(get_db)
                     ["Reg No", "Name", "Class", "Section", "Group", *subjects, "Total", "Max", "%", "Result"], rows)
 
 
-@router.get("/subject-marks.csv", summary="One subject's saved marks for a class (subject teacher, class teacher or HM)")
+@router.get("/subject-marks.xlsx", summary="One subject's saved marks for a class (subject teacher, class teacher or HM)")
 def export_subject_marks(class_code: str, term: str, subject: str, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
     cls = get_class(db, class_code); check_class_subject_term(cls, subject, term)
     if account.role == "teacher" and not teaches(db, teacher_profile(db, account), cls, subject):

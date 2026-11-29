@@ -21,7 +21,7 @@ const STATUS = {
   replaced: { tone: "navy", text: "Replaced by a newer list" },
 };
 
-/** Subject teacher: enter one subject's marks for one class, verify, then send in the app or download a CSV. */
+/** Subject teacher: enter one subject's marks for one class, verify, then send in the app or download an Excel file. */
 export default function SubjectMarksPanel({ pairs }) {
   const toast = useToast();
   const [pairKey, setPairKey] = useState(pairs[0] ? `${pairs[0].code}|${pairs[0].subject}` : "");
@@ -126,9 +126,9 @@ export default function SubjectMarksPanel({ pairs }) {
   const downloadCsv = async () => {
     setBusy(true);
     try {
-      // POST returns the CSV file built from exactly what was verified.
+      // POST returns the Excel file built from exactly what was verified.
       const blob = await fetchCsv();
-      saveBlob(blob, `${classCode}_${subject}_${term}.csv`.replace(/\s+/g, "-"));
+      saveBlob(blob, `${classCode}_${subject}_${term}.xlsx`.replace(/\s+/g, "-"));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not create the file.");
     } finally {
@@ -168,10 +168,10 @@ export default function SubjectMarksPanel({ pairs }) {
         {data && <span className="text-xs text-navy/50">{comps.map((c) => `${c.label} ${c.max}`).join(" + ")}</span>}
         {data && (
           <DownloadButton
-            path="/exports/subject-marks.csv"
+            path="/exports/subject-marks.xlsx"
             query={{ class_code: classCode, term, subject }}
-            filename={`${classCode}_${subject}_${term}_saved.csv`.replace(/\s+/g, "-")}
-            label="Saved marks CSV"
+            filename={`${classCode}_${subject}_${term}_saved.xlsx`.replace(/\s+/g, "-")}
+            label="Saved marks Excel"
             className="sm:ml-auto"
           />
         )}
@@ -269,7 +269,7 @@ export default function SubjectMarksPanel({ pairs }) {
                 disabled={busy}
                 className="flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-navy/15 text-sm font-semibold text-navy hover:bg-navy/5 disabled:opacity-50"
               >
-                <Icon name="Download" size={15} /> Download CSV
+                <Icon name="Download" size={15} /> Download Excel
               </button>
               <button
                 type="button"

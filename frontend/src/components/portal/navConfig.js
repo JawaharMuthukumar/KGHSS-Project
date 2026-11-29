@@ -14,6 +14,7 @@ export const portalNav = {
     { to: "/admin/students", label: "Students", icon: "GraduationCap" },
     { to: "/admin/timetables", label: "Timetables", icon: "CalendarRange" },
     { to: "/admin/reports", label: "Results & Reports", icon: "BarChart3" },
+    { to: "/admin/ceo-forms", label: "CEO Form Submit", icon: "FileText" },
     { to: "/admin/notes-of-lessons", label: "Notes of Lessons", icon: "BookOpen", badge: "notes" },
     { to: "/admin/homework", label: "Homework", icon: "ClipboardList", badge: "homework" },
     { to: "/admin/attendance-report", label: "Attendance Report", icon: "ClipboardCheck" },

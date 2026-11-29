@@ -9,11 +9,9 @@ Only that one subject's marks change; other subjects are never touched.
 import csv
 import hashlib
 import hmac
-import io
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -25,6 +23,8 @@ from app.models.entities import (Account, AcademicClass, Mark, MarkSubmission, S
     Teacher)
 from app.services.mark_scheme import subject_components, subjects_for_class, terms_for_grade
 from app.services.permissions import is_class_teacher_of, teacher_profile
+from app.services.excel import fit_columns, read_rows, style_header, workbook_bytes, xlsx_response
+from openpyxl import Workbook
 
 router = APIRouter(tags=["Subject Marks"])
 
@@ -151,30 +151,30 @@ def signature(cls_code: str, term: str, subject: str, year: str, teacher_usernam
     return hmac.new(settings.jwt_secret_key.encode(), body.encode(), hashlib.sha256).hexdigest()[:16].upper()
 
 
-@router.post("/classes/{class_code}/subject-marks/csv", summary="Download verified marks as a CSV file to share")
+@router.post("/classes/{class_code}/subject-marks/csv", summary="Download verified marks as an Excel file to share")
 def subject_marks_csv(class_code: str, data: SubjectMarksIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
     cls = get_class(db, class_code); check_class_subject_term(cls, data.subject, data.term)
     teacher = teacher_profile(db, account)
     if not teaches(db, teacher, cls, data.subject): raise HTTPException(403, f"You don't teach {data.subject} in {cls.code}")
     entries = clean_entries(cls, data.term, data.subject, data.students)
     scheme = subject_components(cls, data.subject, data.term)
-    out = io.StringIO(); w = csv.writer(out)
-    w.writerow([FILE_TITLE]); w.writerow(["Class", cls.code]); w.writerow(["Exam", data.term]); w.writerow(["Subject", data.subject])
-    w.writerow(["Academic Year", cls.academic_year]); w.writerow(["Teacher", account.full_name, account.username]); w.writerow([])
-    w.writerow(["Reg No", "Name", *(f"{label} (/{mx})" for _, label, mx in scheme), "Total", "Absent"])
+    wb = Workbook(); ws = wb.active; ws.title = "Marks"
+    w = ws  # rows are appended exactly like the old CSV layout, so files read the same way
+    w.append([FILE_TITLE]); w.append(["Class", cls.code]); w.append(["Exam", data.term]); w.append(["Subject", data.subject])
+    w.append(["Academic Year", cls.academic_year]); w.append(["Teacher", account.full_name, account.username]); w.append([])
+    w.append(["Reg No", "Name", *(f"{label} (/{mx})" for _, label, mx in scheme), "Total", "Absent"]); style_header(ws, 8)
     signed = []
     for s in class_students(db, cls).order_by(Student.registration_no).all():
         e = entries.get(s.id)
         if not e:
-            w.writerow([s.registration_no, s.account.full_name, *([""] * len(scheme)), "", ""]); continue
+            w.append([s.registration_no, s.account.full_name, *([""] * len(scheme)), "", ""]); continue
         comps = [e["components"].get(k, "") for k, _, _ in scheme] if not e["absent"] else [""] * len(scheme)
-        w.writerow([s.registration_no, s.account.full_name, *comps, "" if e["absent"] else e["score"], "AB" if e["absent"] else ""])
+        w.append([s.registration_no, s.account.full_name, *comps, "" if e["absent"] else e["score"], "AB" if e["absent"] else ""])
         signed.append((s.registration_no, e["absent"], [] if e["absent"] else comps))
-    w.writerow([])
-    w.writerow(["Verification Code", signature(cls.code, data.term, data.subject, cls.academic_year, account.username, signed)])
-    name = f"{cls.code}_{data.subject}_{data.term}.csv".replace(" ", "-")
-    return Response("﻿" + out.getvalue(), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    w.append([])
+    w.append(["Verification Code", signature(cls.code, data.term, data.subject, cls.academic_year, account.username, signed)])
+    fit_columns(ws)
+    return xlsx_response(workbook_bytes(wb), f"{cls.code}_{data.subject}_{data.term}.xlsx")
 
 
 # ---- class teacher -------------------------------------------------------------------------------
@@ -235,12 +235,8 @@ def return_submission(submission_id: int, data: ReturnIn, db: Session = Depends(
 
 
 def parse_marks_csv(db: Session, cls: AcademicClass, raw: bytes) -> tuple[dict, dict]:
-    """Read a subject teacher's file and check it belongs to this class; returns (meta, entries)."""
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise HTTPException(422, "This is not a marks file downloaded from the portal")
-    rows = list(csv.reader(io.StringIO(text)))
+    """Read a subject teacher's file (Excel, or a CSV from before) and check it belongs to this class; returns (meta, entries)."""
+    rows = read_rows(raw)
     meta = {r[0].strip(): [c.strip() for c in r[1:]] for r in rows[:8] if r and r[0].strip()}
     if not rows or rows[0][0].strip() != FILE_TITLE or not all(k in meta for k in ("Class", "Exam", "Subject", "Teacher")):
         raise HTTPException(422, "This is not a marks file downloaded from the portal")

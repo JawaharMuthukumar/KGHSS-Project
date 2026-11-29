@@ -4,8 +4,8 @@ import { useToast } from "./Toast";
 import { downloadFile } from "../../lib/download";
 import { ApiError } from "../../lib/apiClient";
 
-/** "⬇ Download CSV" button for an /exports/... file (opens in Excel). */
-export default function DownloadButton({ path, query, filename, label = "Download CSV", className = "" }) {
+/** "⬇ Download Excel" button for an /exports/... file (opens in Excel). */
+export default function DownloadButton({ path, query, filename, label = "Download Excel", className = "" }) {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 

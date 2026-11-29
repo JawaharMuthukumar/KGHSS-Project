@@ -65,10 +65,10 @@ export default function Students() {
         }
         actions={
           <DownloadButton
-            path="/exports/students.csv"
+            path="/exports/students.xlsx"
             query={{ class_code: classCode || undefined }}
-            filename={`students_${classCode || "all"}.csv`}
-            label={classCode ? `Download ${classCode} CSV` : "Download all (CSV)"}
+            filename={`students_${classCode || "all"}.xlsx`}
+            label={classCode ? `Download ${classCode} Excel` : "Download all (Excel)"}
           />
         }
       />

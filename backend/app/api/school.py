@@ -18,7 +18,7 @@ from app.api.auth import teachers_named
 from app.services.permissions import teacher_profile, student_profile, assigned_class, assigned_classes, is_class_teacher_of, can_access_class
 from app.services.permissions import require_teacher_class_scope
 from app.services.signoff import exam_signatures
-from app.services.mark_scheme import class_scheme, mark_passed, subject_components, subjects_for_class, terms_for_grade, theory_pass_mark
+from app.services.mark_scheme import PUBLIC_EXAMS, class_scheme, mark_passed, subject_components, subjects_for_class, terms_for_grade, theory_pass_mark
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
@@ -565,8 +565,9 @@ def report_remark(percent: float) -> str:
 
 def report_card_terms(cls: AcademicClass) -> list[str]:
     """Row order on the report card. 11th–12th list the mid terms (one mark, no split) first, then the split-mark
-    exams (Quarterly, Half Yearly, Revisions), like the school's printed card; other classes follow the exam order."""
-    terms = terms_for_grade(cls.grade)
+    exams (Quarterly, Half Yearly, Revisions), like the school's printed card; other classes follow the exam order.
+    The board (public) exam is not on the school's card (it has its own mark sheet), so the card keeps its size."""
+    terms = [t for t in terms_for_grade(cls.grade) if t not in PUBLIC_EXAMS.values()]
     if cls.grade >= 11:
         mids = [t for t in terms if "Mid Term" in t]
         return mids + [t for t in terms if t not in mids]

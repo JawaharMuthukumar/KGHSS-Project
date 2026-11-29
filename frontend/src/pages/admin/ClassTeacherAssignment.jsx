@@ -22,7 +22,7 @@ export default function ClassTeacherAssignment() {
       <PortalPageHeader
         title="Class Teacher Assignment"
         description="One class teacher per class section; a teacher can be class teacher of more than one section."
-        actions={<DownloadButton path="/exports/class-teachers.csv" filename="class_teachers.csv" />}
+        actions={<DownloadButton path="/exports/class-teachers.xlsx" filename="class_teachers.xlsx" />}
       />
 
       {error && <Banner tone="error" className="mb-4">Could not load classes. {error.message}</Banner>}

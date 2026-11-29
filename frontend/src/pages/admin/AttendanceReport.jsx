@@ -19,16 +19,16 @@ export default function AdminAttendanceReport() {
       <PortalPageHeader
         title="Attendance Report"
         description="Monthly attendance by class, with admin unlock."
-        actions={<DownloadButton path="/exports/attendance.csv" filename="attendance_school.csv" label="School summary (CSV)" />}
+        actions={<DownloadButton path="/exports/attendance.xlsx" filename="attendance_school.xlsx" label="School summary (Excel)" />}
       />
 
       <Card className="p-4 mb-5 flex flex-wrap items-center gap-3">
         {classCode && (
           <DownloadButton
-            path="/exports/attendance.csv"
+            path="/exports/attendance.xlsx"
             query={{ class_code: classCode }}
-            filename={`attendance_${classCode}.csv`}
-            label={`${classCode} per student (CSV)`}
+            filename={`attendance_${classCode}.xlsx`}
+            label={`${classCode} per student (Excel)`}
             className="order-last sm:ml-auto"
           />
         )}

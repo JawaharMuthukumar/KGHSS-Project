@@ -3,9 +3,14 @@ export const TERMS_MIDDLE = ["1st Mid Term", "Quarterly", "2nd Mid Term", "Half 
 export const TERMS_SENIOR = ["1st Mid Term", "Quarterly", "2nd Mid Term", "Half Yearly", "3rd Mid Term", "Revision 1", "Revision 2", "Revision 3"];
 // 10th uses TERMS_SENIOR; 11th–12th have no 3rd Mid Term.
 export const TERMS_HSC = TERMS_SENIOR.filter((t) => t !== "3rd Mid Term");
-export const ALL_EXAM_TERMS = [...new Set([...TERMS_MIDDLE, ...TERMS_SENIOR])];
-export const termsForGrade = (grade) =>
-  grade == null ? ALL_EXAM_TERMS : grade >= 11 ? TERMS_HSC : grade === 10 ? TERMS_SENIOR : TERMS_MIDDLE;
+// The board (public) exam in March — 10th and 12th only (mirrors backend PUBLIC_EXAMS).
+export const PUBLIC_EXAMS = { 10: "SSLC Public Exam", 12: "HSC Public Exam" };
+export const ALL_EXAM_TERMS = [...new Set([...TERMS_MIDDLE, ...TERMS_SENIOR, ...Object.values(PUBLIC_EXAMS)])];
+export const termsForGrade = (grade) => {
+  if (grade == null) return ALL_EXAM_TERMS;
+  const base = grade >= 11 ? TERMS_HSC : grade === 10 ? TERMS_SENIOR : TERMS_MIDDLE;
+  return PUBLIC_EXAMS[grade] ? [...base, PUBLIC_EXAMS[grade]] : base;
+};
 export const PASS_MARK = 35;
 /** 11th–12th split exams pass on Theory alone: 15/70 (Physics, Chemistry, Biology, CS), 25/90 (Tamil, English, Maths).
  *  Practical and Internal are never pass/fail. null for every other mark. Mirrors backend mark_scheme.theory_pass_mark. */

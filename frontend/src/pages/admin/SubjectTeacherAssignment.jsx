@@ -95,7 +95,7 @@ export default function SubjectTeacherAssignment() {
       <PortalPageHeader
         title="Subject Teachers"
         description="Assign a teacher for each subject and period in a class. Any teacher can take any subject — e.g. a Maths teacher can also take Tamil in another class."
-        actions={<DownloadButton path="/exports/subject-teachers.csv" filename="subject_teachers.csv" label="Download all (CSV)" />}
+        actions={<DownloadButton path="/exports/subject-teachers.xlsx" filename="subject_teachers.xlsx" label="Download all (Excel)" />}
       />
 
       <Card className="p-5 mb-5">

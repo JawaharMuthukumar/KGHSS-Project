@@ -27,9 +27,9 @@ export default function ClassMarkReport({ classCode, term }) {
     <div>
       <div className="flex flex-wrap justify-end gap-2">
         <DownloadButton
-          path="/exports/mark-report.csv"
+          path="/exports/mark-report.xlsx"
           query={{ class_code: data.class_code, term }}
-          filename={`${data.class_code}_${term}_mark_report.csv`.replace(/\s+/g, "-")}
+          filename={`${data.class_code}_${term}_mark_report.xlsx`.replace(/\s+/g, "-")}
           className="mb-3"
         />
         <PrintButton onClick={() => printElement(sheet.current, { title: `${data.class_code} ${term} - Class Mark Report` })} />

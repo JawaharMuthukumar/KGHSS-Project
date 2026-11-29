@@ -128,6 +128,20 @@ class PushSubscription(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class CeoForm(Base):
+    """HM's saved values for the CEO result-analysis forms (10th Form-I, 12th Form-II). Per exam (`term`): manual
+    corrections over the calculated numbers. `term` "" holds the year's typed public-exam history for that grade."""
+    __tablename__ = "ceo_forms"
+    __table_args__ = (UniqueConstraint("academic_year", "grade", "term"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    academic_year: Mapped[str] = mapped_column(String(9), index=True)
+    grade: Mapped[int] = mapped_column(Integer)
+    term: Mapped[str] = mapped_column(String(40))
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Student(Base):
     __tablename__ = "students"
     id: Mapped[int] = mapped_column(primary_key=True)

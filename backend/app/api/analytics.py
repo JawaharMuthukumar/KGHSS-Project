@@ -14,7 +14,7 @@ from app.api.school import current_academic_year, get_class
 from app.core.database import get_db
 from app.core.dependencies import require_roles
 from app.models.entities import Account, AcademicClass, Assessment, Mark, Student, SubjectTeacherAssignment, Teacher
-from app.services.mark_scheme import TERMS_MIDDLE, TERMS_SENIOR, mark_passed, subjects_for_class, terms_for_grade
+from app.services.mark_scheme import ALL_TERMS, mark_passed, subjects_for_class, terms_for_grade
 from app.services.permissions import is_class_teacher_of, student_profile, teacher_profile
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
@@ -160,7 +160,7 @@ def results_analytics(term: str = Query(...), class_code: str | None = None, db:
         exam_order = terms_for_grade(cls.grade)
     else:
         classes = loaded = db.query(AcademicClass).filter_by(is_active=True, academic_year=year).order_by(AcademicClass.grade, AcademicClass.code).all()
-        exam_order = list(dict.fromkeys(TERMS_MIDDLE + TERMS_SENIOR))
+        exam_order = ALL_TERMS
     if not classes: raise HTTPException(404, "No classes found")
     counts = dict(db.query(Student.class_id, func.count(Student.id))
                   .filter(Student.class_id.in_([c.id for c in loaded]), Student.status == "active").group_by(Student.class_id).all())
@@ -417,7 +417,7 @@ def teacher_overview(teacher_id: int, term: str | None = None, db: Session = Dep
              .order_by(AcademicClass.grade, AcademicClass.code).all())
     classes = list({c.id: c for c, _ in slots}.values())
     year_rows = _year_rows(db, classes, year) if classes else {}
-    order = list(dict.fromkeys(TERMS_MIDDLE + TERMS_SENIOR))
+    order = ALL_TERMS
     wanted = {(c.code, subj) for c, subj in slots}
 
     def slot_stats(rows: list[dict]) -> dict:

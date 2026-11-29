@@ -27,7 +27,7 @@ export default function TeacherAttendanceReport() {
         description={classCode ? `Class ${classCode}` : undefined}
         actions={
           classCode && (
-            <DownloadButton path="/exports/attendance.csv" query={{ class_code: classCode }} filename={`attendance_${classCode}.csv`} />
+            <DownloadButton path="/exports/attendance.xlsx" query={{ class_code: classCode }} filename={`attendance_${classCode}.xlsx`} />
           )
         }
       />

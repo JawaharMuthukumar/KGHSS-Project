@@ -57,6 +57,7 @@ const TeacherNotesOfPresence = lazy(() => import("./pages/teacher/NotesOfPresenc
 const AdminNotesOfPresence = lazy(() => import("./pages/admin/NotesOfPresence"));
 const TeacherHomework = lazy(() => import("./pages/teacher/Homework"));
 const AdminHomework = lazy(() => import("./pages/admin/Homework"));
+const AdminCeoForms = lazy(() => import("./pages/admin/CeoForms"));
 const MyHomework = lazy(() => import("./pages/student/MyHomework"));
 const AdminAcademicYear = lazy(() => import("./pages/admin/AcademicYear"));
 const AdminStudentOverview = lazy(() => import("./pages/admin/StudentOverview"));
@@ -121,6 +122,7 @@ export default function App() {
                   <Route path="reports" element={<AdminResultsReports />} />
                   <Route path="notes-of-lessons" element={<AdminNotesOfPresence />} />
                   <Route path="homework" element={<AdminHomework />} />
+                  <Route path="ceo-forms" element={<AdminCeoForms />} />
                   <Route path="academic-year" element={<AdminAcademicYear />} />
                   <Route path="attendance-report" element={<AdminAttendanceReport />} />
                   <Route path="notices" element={<AdminNotices />} />

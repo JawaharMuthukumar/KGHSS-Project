@@ -183,15 +183,15 @@ def labels(grade: int, term: str, y1: int, y2: int) -> dict:
     if term == PUBLIC_EXAMS[grade]:
         # The board exam: the form exactly as the CEO's paper has it
         return {"district": DISTRICT[grade], "form": "FORM - I" if grade == 10 else "FORM - II",
-                "title": f"SSLC - {y2}  -  RESULT ANALYSIS REPORT" if grade == 10
-                else f"HSE II YEAR - {y2}  -  RESULT ANALYSIS REPORT  -  HSC SECOND YEAR ( +2 )",
+                "title": f"SSLC - {y1}-{y2}  -  RESULT ANALYSIS REPORT" if grade == 10
+                else f"HSE II YEAR - {y1}-{y2}  -  RESULT ANALYSIS REPORT  -  HSC SECOND YEAR ( +2 )",
                 "roll": "No.of Students as per Attendance" if grade == 10 else "No.of Students as per Nominal Roll / Attendance",
                 "prev_pass": f"PUBLIC EXAM {y1 - 1}-{y1} Pass %", "cur_pass": f"PUBLIC EXAM {y1}-{y2} Pass %",
                 "prev_avg": f"PUBLIC EXAM {y1}", "cur_avg": f"PUBLIC EXAM {y2}", "t_prev": f"Mar {y1} Pass %", "t_cur": f"Mar {y2} Pass %"}
     exam = term.upper()
     return {"district": DISTRICT[grade], "form": "FORM - I" if grade == 10 else "FORM - II",
-            "title": f"SSLC - {y2}  -  {exam}  -  RESULT ANALYSIS REPORT" if grade == 10
-            else f"HSE II YEAR - {y2}  -  {exam}  -  RESULT ANALYSIS REPORT  -  HSC SECOND YEAR ( +2 )",
+            "title": f"SSLC - {y1}-{y2}  -  {exam}  -  RESULT ANALYSIS REPORT" if grade == 10
+            else f"HSE II YEAR - {y1}-{y2}  -  {exam}  -  RESULT ANALYSIS REPORT  -  HSC SECOND YEAR ( +2 )",
             "roll": "No.of Students as per Attendance" if grade == 10 else "No.of Students as per Nominal Roll / Attendance",
             "prev_pass": f"PUBLIC EXAM {y1 - 1}-{y1} Pass %", "cur_pass": f"{exam} {y1}-{y2} Pass %",
             "prev_avg": f"PUBLIC EXAM {y1}", "cur_avg": f"{exam} {y2}",

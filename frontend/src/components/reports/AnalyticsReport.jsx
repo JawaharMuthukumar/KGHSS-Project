@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import Card from "../ui/Card";
 import Icon from "../ui/Icon";
 import Banner from "../portal/Banner";
@@ -28,8 +29,9 @@ function Panel({ title, subtitle, children, className = "" }) {
 /**
  * HM analytics for one exam: the whole school (classCode empty) or one class — result split, boys vs girls,
  * marks ranges, the year's exam-to-exam flow, subject-wise results, class-wise and section comparison.
+ * `studentHref(id)` (HM): a student's row opens that student's full page.
  */
-export default function AnalyticsReport({ term, classCode, onSelectClass, onPickTerm }) {
+export default function AnalyticsReport({ term, classCode, onSelectClass, onPickTerm, studentHref }) {
   const { data, loading, error } = useApiResource("/reports/analytics", {
     query: { term, class_code: classCode || undefined },
     deps: [term, classCode],
@@ -86,22 +88,37 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
     >
       {data.attention.length > 0 && (
         <ul className="flex flex-col gap-2 max-h-96 overflow-y-auto pr-1">
-          {data.attention.map((a, i) => (
-            <li key={`${a.student_id}-${i}`} className="flex items-start gap-3 text-sm">
-              <Icon name="CircleAlert" size={16} className="text-red-600 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="font-medium text-navy truncate">
-                  {a.name} {!classCode && <span className="text-xs font-normal text-navy/45">· {a.class_code}</span>}
-                </p>
-                <p className="text-xs text-navy/55">
-                  {[a.failed_subjects.length && `Failed: ${a.failed_subjects.join(", ")}`, a.absent_subjects.length && `Absent: ${a.absent_subjects.join(", ")}`]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-              <span className="ml-auto font-semibold text-navy tabular-nums">{a.percent}%</span>
-            </li>
-          ))}
+          {data.attention.map((a, i) => {
+            const row = (
+              <>
+                <Icon name="CircleAlert" size={16} className="text-red-600 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className={`font-medium text-navy truncate ${studentHref ? "group-hover:underline underline-offset-2" : ""}`}>
+                    {a.name} {!classCode && <span className="text-xs font-normal text-navy/45">· {a.class_code}</span>}
+                  </p>
+                  <p className="text-xs text-navy/55">
+                    {[a.failed_subjects.length && `Failed: ${a.failed_subjects.join(", ")}`, a.absent_subjects.length && `Absent: ${a.absent_subjects.join(", ")}`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+                <span className="ml-auto font-semibold text-navy tabular-nums">{a.percent}%</span>
+                {studentHref && <Icon name="ChevronRight" size={15} className="text-navy/30 shrink-0 mt-0.5" />}
+              </>
+            );
+            return (
+              <li key={`${a.student_id}-${i}`}>
+                {studentHref ? (
+                  // Opens the student's full page (marks, attendance, progress)
+                  <Link to={studentHref(a.student_id)} className="group flex items-start gap-3 text-sm rounded-lg px-1.5 py-1 hover:bg-navy/[0.04]">
+                    {row}
+                  </Link>
+                ) : (
+                  <div className="flex items-start gap-3 text-sm">{row}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {data.attention_total > data.attention.length && (

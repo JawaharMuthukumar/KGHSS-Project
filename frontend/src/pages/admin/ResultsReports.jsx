@@ -122,6 +122,7 @@ export default function ResultsReports() {
       {tab === "mark-report" && !showAll && <ClassMarkReport classCode={classCode} term={term} />}
       {tab === "analytics" && <AnalyticsReport
           term={term}
+          studentHref={(id) => `/admin/students/${id}`}
           classCode={showAll ? "" : classCode}
           onPickTerm={setTerm}
           onSelectClass={(code) => {

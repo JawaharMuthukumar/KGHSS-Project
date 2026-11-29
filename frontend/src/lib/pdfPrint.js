@@ -7,7 +7,8 @@
 const PRINT_ROOT_ID = "pdf-print-root";
 const STYLE_ID = "pdf-print-style";
 
-async function renderPages(blob) {
+/** Every page of a PDF as a JPEG data URL (also used by the on-screen viewer, pdfViewer.js). `onPage(src, n, total)` fires as each is ready. */
+export async function renderPages(blob, { scale = 2, onPage } = {}) {
   const pdfjs = await import("pdfjs-dist");
   const { default: workerUrl } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -15,12 +16,13 @@ async function renderPages(blob) {
   const pages = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
-    const viewport = page.getViewport({ scale: 2 }); // ~150 dpi on A4: sharp text, reasonable memory on phones
+    const viewport = page.getViewport({ scale }); // 2 ≈ 150 dpi on A4: sharp text, reasonable memory on phones
     const canvas = document.createElement("canvas");
     canvas.width = viewport.width;
     canvas.height = viewport.height;
     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
     pages.push(canvas.toDataURL("image/jpeg", 0.92));
+    onPage?.(pages[pages.length - 1], n, doc.numPages);
     page.cleanup();
   }
   await doc.destroy();

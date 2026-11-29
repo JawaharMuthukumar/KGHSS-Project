@@ -44,10 +44,12 @@ export async function openPdf(path, query, filename = "document.pdf") {
   }
 }
 
-/** Only look at an API PDF: a new tab on computers; on phones the phone's PDF viewer (no print screen). */
+/** Only look at an API PDF: a new tab on computers; on phones a viewer inside the portal (nothing is downloaded). */
 export async function viewPdf(path, query, filename = "document.pdf") {
   if (isMobile()) {
-    saveBlob(await api.get(path, query ? { query } : undefined), filename);
+    const blob = await api.get(path, query ? { query } : undefined);
+    const { showPdfBlob } = await import("./pdfViewer");
+    await showPdfBlob(blob, filename.replace(/\.pdf$/i, ""));
     return;
   }
   const tab = window.open("", "_blank");

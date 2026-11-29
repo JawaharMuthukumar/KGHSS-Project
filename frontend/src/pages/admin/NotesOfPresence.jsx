@@ -19,21 +19,23 @@ const TABS = [
 ];
 
 /**
- * One upload a teacher sent to several classes (same batch) becomes one row — "9A, 9B · Science" — so the HM
- * approves or returns them with a single click. `ids` holds every plan in the row.
+ * The same lesson plan sent to several classes becomes one row — "8A, 8B · Science" — so the HM approves or returns
+ * them with a single click (`ids` holds every plan in the row). Same plan = one upload to several classes (batch), or
+ * the same teacher, week, subject, topic and PDF uploaded class by class; only plans in the same state are joined.
  */
 function groupBatches(plans) {
   const out = [];
-  const byBatch = {};
+  const byKey = {};
   for (const p of plans) {
-    const group = p.batch && byBatch[p.batch];
+    const key = `${p.status}|${p.batch || [p.teacher_id, p.week_start, p.subject, p.topic.trim().toLowerCase(), p.file_size].join("|")}`;
+    const group = byKey[key];
     if (group) {
       group.ids.push(p.id);
       group.class_code = `${group.class_code}, ${p.class_code}`;
       continue;
     }
     const row = { ...p, ids: [p.id] };
-    if (p.batch) byBatch[p.batch] = row;
+    byKey[key] = row;
     out.push(row);
   }
   return out;
@@ -408,7 +410,7 @@ export default function AdminNotesOfPresence() {
           {all.loading && !all.data ? (
             <ContentSkeleton rows={4} />
           ) : (
-            <PlanTable plans={all.data || []} showTeacher emptyText="No notes match these filters." actions={(p) => <Decide plan={p} onDone={refresh} />} />
+            <PlanTable plans={groupBatches(all.data || [])} showTeacher emptyText="No notes match these filters." actions={(p) => <Decide plan={p} onDone={refresh} />} />
           )}
         </>
       )}

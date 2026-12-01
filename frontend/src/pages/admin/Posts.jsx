@@ -7,6 +7,7 @@ import FormField, { inputClass } from "../../components/portal/FormField";
 import { useApiResource } from "../../hooks/useApiResource";
 import { api, ApiError, resolveMediaUrl } from "../../lib/apiClient";
 import { POST_PAGES, MAX_POST_IMAGES, RESULT_CLASSES, resultClassLabel, capitalizeWords } from "../../constants/posts";
+import SafeImage from "../../components/ui/SafeImage";
 
 const pageLabel = Object.fromEntries(POST_PAGES.map((p) => [p.key, p.label]));
 const EMPTY_FORM = { page: "achievements", title: "", body: "", class_label: "", total_marks: "" };
@@ -387,7 +388,7 @@ function PagePostsTab() {
                     const label = post.page === "results" ? img.student_name : img.caption;
                     return (
                       <div key={img.id} className="w-20">
-                        <img src={resolveMediaUrl(img.media_url)} alt={label || ""} className="w-20 h-20 rounded-lg object-cover border border-navy/8" />
+                        <SafeImage src={resolveMediaUrl(img.media_url)} alt={label || ""} missingLabel="Image missing — upload again" className="w-20 h-20 rounded-lg object-cover border border-navy/8" />
                         {label && <p className="text-[10px] text-navy/60 mt-1 truncate">{label}</p>}
                         {post.page === "results" && (
                           <p className="text-[10px] font-semibold text-navy">
@@ -505,7 +506,7 @@ function GalleryTab() {
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
           {(items || []).map((item) => (
             <div key={item.id} className="relative group rounded-xl overflow-hidden border border-navy/8">
-              <img src={resolveMediaUrl(item.media_url)} alt={item.title} className="w-full h-24 object-cover" />
+              <SafeImage src={resolveMediaUrl(item.media_url)} alt={item.title} missingLabel="Image missing — upload again" className="w-full h-24 object-cover" />
               <button
                 type="button"
                 onClick={() => handleDelete(item.id)}

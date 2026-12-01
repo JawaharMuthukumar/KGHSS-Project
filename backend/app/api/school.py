@@ -20,6 +20,7 @@ from app.services.permissions import require_teacher_class_scope
 from app.services.signoff import exam_signatures
 from app.services.mark_scheme import PUBLIC_EXAMS, class_scheme, mark_passed, subject_components, subjects_for_class, terms_for_grade, theory_pass_mark
 from app.services.timetable import merge_combined
+from app.services.storage import storage_enabled, upload_image
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
@@ -1429,11 +1430,16 @@ async def upload_gallery_image(
     if len(contents)>10*1024*1024: raise HTTPException(413,"Image exceeds the 10 MB upload limit")
     if not contents: raise HTTPException(422,"Uploaded image is empty")
     if event_id is not None and not db.get(SchoolEvent,event_id): raise HTTPException(404,"Event not found")
-    filename=f"{uuid4().hex}.{allowed[media.content_type]}"
-    directory=Path(__file__).resolve().parents[2]/"uploads"/"gallery"
-    directory.mkdir(parents=True,exist_ok=True)
-    (directory/filename).write_bytes(contents)
-    item=GalleryItem(event_id=event_id,title=title,category=category,media_type="image",media_url=f"/uploads/gallery/{filename}",is_published=True)
+    if storage_enabled():
+        # Supabase Storage: survives Render redeploys (the server's own disk does not)
+        media_url=upload_image(contents,"gallery")
+    else:
+        filename=f"{uuid4().hex}.{allowed[media.content_type]}"
+        directory=Path(__file__).resolve().parents[2]/"uploads"/"gallery"
+        directory.mkdir(parents=True,exist_ok=True)
+        (directory/filename).write_bytes(contents)
+        media_url=f"/uploads/gallery/{filename}"
+    item=GalleryItem(event_id=event_id,title=title,category=category,media_type="image",media_url=media_url,is_published=True)
     db.add(item); db.commit(); db.refresh(item)
     return item
 
@@ -1581,11 +1587,16 @@ async def read_post_images(images: list[UploadFile]) -> list[tuple[bytes,str]]:
 
 def save_post_images(post: PagePost, files: list[tuple[bytes,str]], entries: list[dict], start: int):
     directory=Path(__file__).resolve().parents[2]/"uploads"/"posts"
-    directory.mkdir(parents=True,exist_ok=True)
     for index,((contents,ext),entry) in enumerate(zip(files,entries)):
-        filename=f"{uuid4().hex}.{ext}"
-        (directory/filename).write_bytes(contents)
-        post.images.append(PagePostImage(media_url=f"/uploads/posts/{filename}",sort_order=start+index,**entry))
+        if storage_enabled():
+            # Supabase Storage: survives Render redeploys (the server's own disk does not)
+            media_url=upload_image(contents,"posts")
+        else:
+            directory.mkdir(parents=True,exist_ok=True)
+            filename=f"{uuid4().hex}.{ext}"
+            (directory/filename).write_bytes(contents)
+            media_url=f"/uploads/posts/{filename}"
+        post.images.append(PagePostImage(media_url=media_url,sort_order=start+index,**entry))
 
 
 @router.delete("/posts/{post_id}", status_code=204, response_class=Response)

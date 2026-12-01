@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = "https://kghss-project.vercel.app"
     cron_secret: str = ""  # guards /push/reminders, called by an external cron
+    # Supabase Storage for public website images (Render's disk is wiped on deploy); blank = local uploads/ folder
+    supabase_url: str = ""
+    supabase_service_key: str = ""
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
 
     @property

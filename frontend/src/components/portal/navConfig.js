@@ -25,6 +25,7 @@ export const portalNav = {
     { to: "/admin/certificates", label: "Certificates", icon: "FileCheck2", badge: "certificates" },
     { to: "/admin/complaints", label: "Complaints", icon: "MessageSquare" },
     { to: "/admin/posts", label: "Posts", icon: "Images" },
+    { to: "/admin/committees", label: "Committees", icon: "UsersRound" },
     { to: "/admin/contact-messages", label: "Contact Inbox", icon: "Inbox" },
   ],
   teacher: [

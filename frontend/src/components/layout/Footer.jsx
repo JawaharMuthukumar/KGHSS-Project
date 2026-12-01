@@ -21,6 +21,7 @@ const resourceLinks = [
   { label: "Notice Board", to: "/notices" },
   { label: "Alumni", to: "/alumni" },
   { label: "PTA", to: "/pta" },
+  { label: "SMC", to: "/smc" },
   { label: "100 Years Legacy", to: "/legacy" },
 ];
 

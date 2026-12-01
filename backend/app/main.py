@@ -15,6 +15,7 @@ from app.api.lesson_plans import router as lesson_plans_router
 from app.api.homework import router as homework_router
 from app.api.push import router as push_router
 from app.api.ceo_forms import router as ceo_forms_router
+from app.api.committees import router as committees_router
 from app.api.academic_year import router as academic_year_router
 from app.api.promotions import router as promotions_router
 from app.api.school import router as school_router
@@ -56,6 +57,7 @@ app.include_router(lesson_plans_router, prefix=settings.api_v1_prefix)
 app.include_router(homework_router, prefix=settings.api_v1_prefix)
 app.include_router(push_router, prefix=settings.api_v1_prefix)
 app.include_router(ceo_forms_router, prefix=settings.api_v1_prefix)
+app.include_router(committees_router, prefix=settings.api_v1_prefix)
 app.include_router(academic_year_router, prefix=settings.api_v1_prefix)
 app.mount("/uploads", StaticFiles(directory="uploads", check_dir=False), name="uploads")
 

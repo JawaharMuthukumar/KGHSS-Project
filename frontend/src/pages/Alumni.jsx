@@ -1,12 +1,10 @@
 import { useState } from "react";
-import PageHero from "../components/ui/PageHero";
+import CommitteePage from "../components/sections/CommitteePage";
 import Container from "../components/ui/Container";
 import SectionHeading from "../components/ui/SectionHeading";
 import Reveal from "../components/ui/Reveal";
-import Badge from "../components/ui/Badge";
 import Icon from "../components/ui/Icon";
 import Button from "../components/ui/Button";
-import SEO from "../components/utility/SEO";
 import { mobileInputProps } from "../utils/mobile";
 import { alumniInfo, centenaryBlocks } from "../data/schoolData";
 
@@ -26,46 +24,15 @@ export default function Alumni() {
   };
 
   return (
-    <>
-      <SEO
-        title="Alumni"
-        description="Old Students Association of Government Higher Secondary School, Kangayampalayam — connecting generations of students."
-      />
-      <PageHero
-        eyebrow="Community"
-        title={alumniInfo.title}
-        description={alumniInfo.description}
-        trail={[{ label: "Alumni & PTA", to: "/alumni" }, { label: "Alumni" }]}
-      />
-
+    <CommitteePage
+      committeeKey="alumni"
+      seoTitle="Alumni"
+      seoDescription="Old Students Association of Government Higher Secondary School, Kangayampalayam — connecting generations of students."
+      heroTitle={alumniInfo.title}
+      heroDescription={alumniInfo.description}
+      trailLabel="Alumni"
+    >
       <section className="py-20 sm:py-28">
-        <Container>
-          <SectionHeading
-            eyebrow="Alumni Stories"
-            title="Memories from former students."
-            description="Sample reflections shown below — real alumni stories will replace these entries over time."
-          />
-          <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {alumniInfo.stories.map((story, i) => (
-              <Reveal key={story.id} delay={(i % 3) * 0.08}>
-                <div className="h-full bg-white rounded-2xl border border-navy/8 shadow-soft p-6 flex flex-col">
-                  <Icon name="Quote" size={24} className="text-gold/50 mb-4" />
-                  <p className="text-sm text-ink/70 leading-relaxed mb-6 flex-1 italic">"{story.message}"</p>
-                  <div className="flex items-center justify-between pt-4 border-t border-navy/8">
-                    <div>
-                      <p className="text-sm font-semibold text-navy">{story.name}</p>
-                      <p className="text-xs text-ink/50">Batch of {story.passingYear} · {story.profession}</p>
-                    </div>
-                    {story.isSample && <Badge tone="sample">Sample</Badge>}
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="py-20 sm:py-28 bg-sky/60">
         <Container>
           <SectionHeading
             eyebrow="Centenary"
@@ -88,7 +55,7 @@ export default function Alumni() {
         </Container>
       </section>
 
-      <section className="py-20 sm:py-28">
+      <section className="py-20 sm:py-28 bg-sky/60">
         <Container className="max-w-2xl mx-auto">
           <SectionHeading
             eyebrow="Stay Connected"
@@ -138,7 +105,7 @@ export default function Alumni() {
           )}
         </Container>
       </section>
-    </>
+    </CommitteePage>
   );
 }
 

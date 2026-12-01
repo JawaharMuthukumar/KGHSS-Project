@@ -22,6 +22,7 @@ const Notices = lazy(() => import("./pages/Notices"));
 const Gallery = lazy(() => import("./pages/Gallery"));
 const Alumni = lazy(() => import("./pages/Alumni"));
 const PTA = lazy(() => import("./pages/PTA"));
+const SMC = lazy(() => import("./pages/SMC"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Legacy = lazy(() => import("./pages/Legacy"));
 const Login = lazy(() => import("./pages/Login"));
@@ -58,6 +59,7 @@ const AdminNotesOfPresence = lazy(() => import("./pages/admin/NotesOfPresence"))
 const TeacherHomework = lazy(() => import("./pages/teacher/Homework"));
 const AdminHomework = lazy(() => import("./pages/admin/Homework"));
 const AdminCeoForms = lazy(() => import("./pages/admin/CeoForms"));
+const AdminCommittees = lazy(() => import("./pages/admin/Committees"));
 const MyHomework = lazy(() => import("./pages/student/MyHomework"));
 const AdminAcademicYear = lazy(() => import("./pages/admin/AcademicYear"));
 const AdminStudentOverview = lazy(() => import("./pages/admin/StudentOverview"));
@@ -102,6 +104,7 @@ export default function App() {
                 <Route path="gallery" element={<Gallery />} />
                 <Route path="alumni" element={<Alumni />} />
                 <Route path="pta" element={<PTA />} />
+                <Route path="smc" element={<SMC />} />
                 <Route path="contact" element={<Contact />} />
                 <Route path="legacy" element={<Legacy />} />
                 <Route path="login/:role" element={<Login />} />
@@ -123,6 +126,7 @@ export default function App() {
                   <Route path="notes-of-lessons" element={<AdminNotesOfPresence />} />
                   <Route path="homework" element={<AdminHomework />} />
                   <Route path="ceo-forms" element={<AdminCeoForms />} />
+                  <Route path="committees" element={<AdminCommittees />} />
                   <Route path="academic-year" element={<AdminAcademicYear />} />
                   <Route path="attendance-report" element={<AdminAttendanceReport />} />
                   <Route path="notices" element={<AdminNotices />} />

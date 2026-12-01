@@ -296,6 +296,29 @@ class NoticeDismissal(Base):
     dismissed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class CommitteeMember(Base):
+    """An office bearer / member of a school committee shown on the public site (alumni, pta, smc)."""
+    __tablename__ = "committee_members"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    committee: Mapped[str] = mapped_column(String(20), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(80))
+    details: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    since: Mapped[date | None] = mapped_column(Date, nullable=True)
+    photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CommitteeInfo(Base):
+    """A committee's About / Meetings text, when the HM has changed it from the default."""
+    __tablename__ = "committee_info"
+    committee: Mapped[str] = mapped_column(String(20), primary_key=True)
+    about: Mapped[str | None] = mapped_column(Text, nullable=True)
+    meetings: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class CertificateRequest(Base):
     __tablename__ = "certificate_requests"
     id: Mapped[int] = mapped_column(primary_key=True)

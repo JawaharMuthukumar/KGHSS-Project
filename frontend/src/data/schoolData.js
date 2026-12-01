@@ -662,11 +662,12 @@ export const navigation = [
   },
   { label: "Gallery", tamil: "புகைப்படத் தொகுப்பு", path: "/gallery" },
   {
-    label: "Alumni & PTA",
+    label: "Community",
     path: "/alumni",
     children: [
       { label: "Alumni", path: "/alumni" },
       { label: "PTA", path: "/pta" },
+      { label: "SMC", path: "/smc" },
     ],
   },
   { label: "Contact", tamil: "தொடர்பு", path: "/contact" },

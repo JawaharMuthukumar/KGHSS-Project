@@ -5,6 +5,7 @@ import Icon from "../ui/Icon";
 import { WEEKDAYS, WEEKDAY_NAMES, PERIODS } from "../portal/timetableConstants";
 import { useApiResource } from "../../hooks/useApiResource";
 import { ContentSkeleton } from "../ui/Skeleton";
+import { formatDate } from "../../utils/formatDate";
 
 // JS getDay(): 0 = Sun … 6 = Sat. School days map to backend weekday 0 (Mon) … 4 (Fri).
 const todayIndex = () => {
@@ -18,7 +19,7 @@ const dateForWeekday = (weekday) => {
   const day = date.getDay();
   const monday = day === 0 ? 1 : day === 6 ? 2 : 1 - day;
   date.setDate(date.getDate() + monday + weekday);
-  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`);
 };
 
 /** HM dashboard: pick a day and period to see what every class has, with its subject teacher. */

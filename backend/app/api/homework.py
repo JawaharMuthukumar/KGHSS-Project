@@ -7,14 +7,14 @@ Dates are India dates (IST), whatever the server's clock zone.
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.api.school import current_academic_year, get_class
 from app.core.database import get_db
 from app.core.dependencies import require_roles
-from app.models.entities import Account, AcademicClass, Homework, SubjectTeacherAssignment, Teacher, TimetableEntry
+from app.models.entities import Account, AcademicClass, Homework, HomeworkFile, SubjectTeacherAssignment, Teacher, TimetableEntry
 from app.services.permissions import student_profile, teacher_profile
 from app.services.push import notify, students_of
 
@@ -36,8 +36,46 @@ def teacher_names(db: Session, ids) -> dict:
 def out_many(db: Session, items: list[Homework]) -> list[dict]:
     codes = dict(db.query(AcademicClass.id, AcademicClass.code).filter(AcademicClass.id.in_({h.class_id for h in items})).all()) if items else {}
     names = teacher_names(db, {h.teacher_id for h in items})
+    fids = {f for h in items for f in (h.file_ids or [])}
+    files = {f.id: file_out(f) for f in db.query(HomeworkFile).filter(HomeworkFile.id.in_(fids)).all()} if fids else {}
     return [{"id": h.id, "class_code": codes.get(h.class_id), "subject": h.subject, "teacher_id": h.teacher_id, "teacher_name": names.get(h.teacher_id),
-             "given_on": h.given_on, "due_on": h.due_on, "details": h.details, "created_at": h.created_at, "updated_at": h.updated_at} for h in items]
+             "given_on": h.given_on, "due_on": h.due_on, "details": h.details, "created_at": h.created_at, "updated_at": h.updated_at,
+             "files": [files[f] for f in (h.file_ids or []) if f in files]} for h in items]
+
+
+# ---- attachments: images / PDFs, 2 MB each, kept 2 days ----
+
+MAX_FILE = 2 * 1024 * 1024
+KEEP = timedelta(days=2)
+FILE_TYPES = {"application/pdf": b"%PDF", "image/jpeg": b"\xff\xd8", "image/png": b"\x89PNG", "image/webp": b"RIFF"}
+
+
+def file_out(f: HomeworkFile) -> dict:
+    return {"id": f.id, "name": f.name, "mime": f.mime, "size": f.size, "created_at": f.created_at, "removed": f.removed_at is not None,
+            "removed_at": f.removed_at, "expires_at": f.created_at + KEEP if f.created_at else None}
+
+
+_last_purge = [datetime.min]
+
+
+def purge_old_files(db: Session, force: bool = False) -> int:
+    """Delete the bytes of files older than 2 days (at most every 10 minutes); tell each teacher which files went."""
+    now = datetime.utcnow()
+    if not force and now - _last_purge[0] < timedelta(minutes=10): return 0
+    _last_purge[0] = now
+    old = db.query(HomeworkFile).filter(HomeworkFile.removed_at.is_(None), HomeworkFile.created_at < now - KEEP).all()
+    if not old: return 0
+    by_teacher = defaultdict(list)
+    for f in old:
+        f.data = None; f.removed_at = now; by_teacher[f.teacher_id].append(f)
+    db.commit()
+    accounts = dict(db.query(Teacher.id, Teacher.account_id).filter(Teacher.id.in_(by_teacher)).all())
+    for tid, fs in by_teacher.items():
+        notify(db, [accounts.get(tid)], "Homework files removed",
+               f"{len(fs)} file{'s' if len(fs) != 1 else ''} you uploaded on {fs[0].created_at + timedelta(hours=5, minutes=30):%d/%m/%Y} "
+               f"({', '.join(f.name for f in fs[:3])}{'…' if len(fs) > 3 else ''}) removed after 2 days. The homework text stays.",
+               "/teacher/homework", "homework-files")
+    return len(old)
 
 
 def teacher_slots(db: Session, teacher: Teacher, year: str) -> list[dict]:
@@ -66,12 +104,40 @@ def expected_slots(db: Session, year: str, teacher_id: int | None = None, weekda
     return out
 
 
+@router.post("/files", status_code=201, summary="Teacher uploads an image or PDF (2 MB max) to attach to homework; kept 2 days")
+async def upload_file(file: UploadFile = File(...), db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
+    teacher = teacher_profile(db, account)
+    data = await file.read(MAX_FILE + 1)
+    if len(data) > MAX_FILE: raise HTTPException(413, f"{file.filename}: each file must be 2 MB or smaller")
+    mime = next((m for m, magic in FILE_TYPES.items() if data.startswith(magic)), None)
+    if not mime: raise HTTPException(422, f"{file.filename}: only images (JPG, PNG, WEBP) and PDF files can be attached")
+    f = HomeworkFile(teacher_id=teacher.id, name=(file.filename or "file")[:200], mime=mime, size=len(data), data=data)
+    db.add(f); db.commit(); db.refresh(f)
+    purge_old_files(db)
+    return file_out(f)
+
+
+@router.get("/files/{file_id}", summary="One attached file (the teacher, the HM, or a student of a class it was given to)")
+def get_file(file_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher", "student"))):
+    f = db.query(HomeworkFile).options(undefer(HomeworkFile.data)).filter(HomeworkFile.id == file_id).first()
+    if not f: raise HTTPException(404, "File not found")
+    if account.role == "teacher" and f.teacher_id != teacher_profile(db, account).id:
+        raise HTTPException(403, "Not your file")
+    if account.role == "student":
+        class_id = student_profile(db, account).class_id
+        if not any(file_id in (h.file_ids or []) for h in db.query(Homework).filter_by(class_id=class_id, teacher_id=f.teacher_id).all()):
+            raise HTTPException(403, "This file is not for your class")
+    if f.removed_at or f.data is None: raise HTTPException(410, "This file was removed after 2 days")
+    return Response(f.data, media_type=f.mime, headers={"Content-Disposition": f'inline; filename="{f.name}"', "Cache-Control": "private, max-age=3600"})
+
+
 class HomeworkIn(BaseModel):
     # One or more of the teacher's classes (e.g. the TM and EM sections of the same subject) get the same homework
     slots: list["Slot"] = Field(min_length=1, max_length=20)
     details: str = Field(min_length=2, max_length=2000)
     due_on: date
     given_on: date | None = None
+    file_ids: list[int] = Field(default_factory=list, max_length=50)
 
 
 class Slot(BaseModel):
@@ -143,8 +209,14 @@ def give_homework(data: HomeworkIn, db: Session = Depends(get_db), account: Acco
         if s.subject in NO_HOMEWORK or not db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id, subject=s.subject, teacher_id=teacher.id, academic_year=year).first():
             raise HTTPException(403, f"You are not the {s.subject} teacher of {cls.code}")
         targets.append((cls, s.subject))
+    # Attached files must be the teacher's own and not yet removed; one copy is shared by every class
+    file_ids = list(dict.fromkeys(data.file_ids))
+    if file_ids:
+        ok = {i for (i,) in db.query(HomeworkFile.id).filter(HomeworkFile.id.in_(file_ids), HomeworkFile.teacher_id == teacher.id, HomeworkFile.removed_at.is_(None))}
+        if ok != set(file_ids): raise HTTPException(422, "An attached file is missing or was already removed — attach it again")
     # Each class gets its own homework record, so the HM's day check, reminders and edits stay per class
-    items = [Homework(teacher_id=teacher.id, class_id=cls.id, subject=subj, academic_year=year, given_on=given, due_on=data.due_on, details=data.details.strip())
+    items = [Homework(teacher_id=teacher.id, class_id=cls.id, subject=subj, academic_year=year, given_on=given, due_on=data.due_on, details=data.details.strip(),
+                      file_ids=file_ids or None)
              for cls, subj in targets]
     db.add_all(items); db.commit()
     for (cls, _), h in zip(targets, items):

@@ -13,6 +13,7 @@ import { DashboardSkeleton } from "../../components/ui/Skeleton";
 import NoticeAuthor from "../../components/portal/NoticeAuthor";
 import { useAlerts } from "../../context/AlertsContext";
 import { certStatus } from "../../constants/certificates";
+import PinnedNotices from "../../components/portal/PinnedNotices";
 
 
 export default function StudentDashboard() {
@@ -36,6 +37,7 @@ export default function StudentDashboard() {
         description={data ? `${data.registration_no} · Class ${data.class_code}` : undefined}
       />
 
+      <PinnedNotices />
       {error && <p className="text-sm text-red-600 mb-4">Could not load the dashboard. {error.message}</p>}
       {loading && <DashboardSkeleton />}
 

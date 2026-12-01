@@ -24,7 +24,7 @@ export default function AdminTimetables() {
         </select>
       </Card>
 
-      {classCode && <ClassTimetableEditor key={classCode} classCode={classCode} />}
+      {classCode && <ClassTimetableEditor key={classCode} classCode={classCode} canCombine />}
     </div>
   );
 }

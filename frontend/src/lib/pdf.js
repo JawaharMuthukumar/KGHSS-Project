@@ -71,6 +71,26 @@ export async function printPdf(path, query) {
   await printPdfBlob(blob);
 }
 
+/** Look at an attached file (image or PDF) — in the portal on phones, a new tab on computers; never downloaded. */
+export async function viewFile(path, { name = "File", mime = "" } = {}) {
+  if (mime === "application/pdf") return viewPdf(path, undefined, name);
+  if (isMobile()) {
+    const blob = await api.get(path);
+    const { showImageBlob } = await import("./pdfViewer");
+    showImageBlob(blob, name);
+    return;
+  }
+  const tab = window.open("", "_blank");
+  try {
+    const url = URL.createObjectURL(await api.get(path));
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
+}
+
 /** Download an API PDF as a file. */
 export async function downloadPdf(path, query, filename) {
   saveBlob(await api.get(path, query ? { query } : undefined), filename);

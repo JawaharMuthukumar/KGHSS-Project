@@ -78,7 +78,7 @@ def _title(pdf: canvas.Canvas, text: str, y: float) -> None:
 def _signature(pdf: canvas.Canvas, issued: datetime | None, y: float = 250, hm_signature: str | None = None) -> None:
     """PLACE / DATE on the left; HEAD MASTER on the right — with the HM's digital signature above it and the
     signing date under it when the HM has added a signature (no stamp box, just like a pen signature)."""
-    when = (issued or datetime.utcnow()).strftime("%d-%m-%Y")
+    when = (issued or datetime.utcnow()).strftime("%d/%m/%Y")
     pdf.setFont("Times-Roman", 13.5)
     pdf.drawString(MARGIN, y, "PLACE  : KANGAYAMPALAYAM")
     pdf.drawString(MARGIN, y - 26, "DATE    :  " + when)
@@ -132,7 +132,7 @@ def bonafide_pdf(student: Student, issued: datetime | None, hm_signature: str | 
             f"{_fill(cls.section, 4)} Sec in the academic year {escape(cls.academic_year)} in our institution.")
     y = _draw_para(pdf, text, PAGE_H - 255, _body_style(firstLineIndent=85))
 
-    dob = student.date_of_birth.strftime("%d-%m-%Y") if student.date_of_birth else None
+    dob = student.date_of_birth.strftime("%d/%m/%Y") if student.date_of_birth else None
     y = _draw_para(pdf, f"{_gendered(g, 'His', 'Her', 'His/ Her')} date of Birth as per our record is: {_fill(dob, 16)}", y - 22, _body_style())
 
     pdf.setFont("Times-Roman", 15); pdf.drawString(MARGIN, y - 50, "PRESENT ADDRESS")

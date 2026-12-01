@@ -19,11 +19,12 @@ from app.services.permissions import teacher_profile, student_profile, assigned_
 from app.services.permissions import require_teacher_class_scope
 from app.services.signoff import exam_signatures
 from app.services.mark_scheme import PUBLIC_EXAMS, class_scheme, mark_passed, subject_components, subjects_for_class, terms_for_grade, theory_pass_mark
+from app.services.timetable import merge_combined
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
     Notice, CertificateRequest, LeaveRequest, ComplaintThread, ComplaintMessage, SchoolEvent, GalleryItem, ContactMessage,
-    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework)
+    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal)
 from app.schemas.common import (ClassIn, ClassTeacherIn, SubjectTeacherIn, TeacherCreate, TeacherUpdate,
     StudentCreate, StudentUpdate, StudentSelfUpdate, MarksIn, AttendanceIn, TimetableIn, NoticeIn, NoticeUpdate, CertificateIn, DecisionIn,
     LeaveRequestIn, ComplaintMessageIn, EventIn, EventUpdate, GalleryIn, PublicContactIn)
@@ -748,7 +749,42 @@ def attendance_report(month: str | None = None, db: Session = Depends(get_db), _
 def class_timetable(class_code: str, db: Session = Depends(get_db), account: Account = Depends(current_account)):
     cls=get_class(db,class_code)
     if not can_access_class(db,account,cls): raise HTTPException(403,"Class access denied")
-    return [{"weekday":e.weekday,"period":e.period,"subject":e.subject,"teacher_id":e.teacher_id,"teacher_name":db.get(Teacher,e.teacher_id).account.full_name if e.teacher_id and db.get(Teacher,e.teacher_id) else None,"room":e.room} for e in db.query(TimetableEntry).filter_by(class_id=cls.id,academic_year=cls.academic_year).order_by(TimetableEntry.weekday,TimetableEntry.period).all()]
+    entries = db.query(TimetableEntry).filter_by(class_id=cls.id,academic_year=cls.academic_year).order_by(TimetableEntry.weekday,TimetableEntry.period).all()
+    # Combined classes: other classes where the same teacher has this same period
+    teacher_ids = {e.teacher_id for e in entries if e.teacher_id}
+    others = defaultdict(list)
+    if teacher_ids:
+        for tid, wd, p, code in (db.query(TimetableEntry.teacher_id, TimetableEntry.weekday, TimetableEntry.period, AcademicClass.code)
+                                 .join(AcademicClass, AcademicClass.id == TimetableEntry.class_id)
+                                 .filter(TimetableEntry.teacher_id.in_(teacher_ids), TimetableEntry.class_id != cls.id,
+                                         TimetableEntry.academic_year == AcademicClass.academic_year, AcademicClass.is_active.is_(True)).all()):
+            others[(tid, wd, p)].append(code)
+    return [{"weekday":e.weekday,"period":e.period,"subject":e.subject,"teacher_id":e.teacher_id,"teacher_name":db.get(Teacher,e.teacher_id).account.full_name if e.teacher_id and db.get(Teacher,e.teacher_id) else None,"room":e.room,
+             "combined_with": sorted(others.get((e.teacher_id, e.weekday, e.period), [])) if e.teacher_id else []} for e in entries]
+
+
+class CombineIn(BaseModel):
+    weekday: int = Field(ge=0, le=6)
+    period: int = Field(ge=1, le=12)
+    subject: str = Field(min_length=1, max_length=100)
+    teacher_id: int
+    add: list[str] = Field(default_factory=list, max_length=20)  # classes that take this period together
+    remove: list[str] = Field(default_factory=list, max_length=20)  # classes no longer combined (their period is cleared)
+
+
+@router.put("/timetable/combine", summary="HM: put one period (subject + teacher) into other classes too — a combined class")
+def combine_period(data: CombineIn, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    teacher = db.get(Teacher, data.teacher_id)
+    if not teacher: raise HTTPException(404, "Teacher not found")
+    for code in data.add:
+        cls = get_class(db, code)
+        db.query(TimetableEntry).filter_by(class_id=cls.id, academic_year=cls.academic_year, weekday=data.weekday, period=data.period).delete()
+        db.add(TimetableEntry(class_id=cls.id, teacher_id=teacher.id, weekday=data.weekday, period=data.period, subject=data.subject, academic_year=cls.academic_year))
+    for code in data.remove:
+        cls = get_class(db, code)
+        db.query(TimetableEntry).filter_by(class_id=cls.id, academic_year=cls.academic_year, weekday=data.weekday, period=data.period, teacher_id=teacher.id).delete()
+    db.commit()
+    return {"added": data.add, "removed": data.remove}
 
 
 @router.get("/teachers/me/timetable")
@@ -756,8 +792,9 @@ def my_teacher_timetable(db: Session = Depends(get_db), account: Account = Depen
     teacher=teacher_profile(db,account)
     entries=(db.query(TimetableEntry).join(AcademicClass,AcademicClass.id==TimetableEntry.class_id)
              .filter(TimetableEntry.teacher_id==teacher.id,TimetableEntry.academic_year==AcademicClass.academic_year)
-             .order_by(TimetableEntry.weekday,TimetableEntry.period).all())
-    return [{"class_code":db.get(AcademicClass,e.class_id).code,"weekday":e.weekday,"period":e.period,"subject":e.subject,"room":e.room,"academic_year":e.academic_year} for e in entries]
+             .order_by(TimetableEntry.weekday,TimetableEntry.period,AcademicClass.code).all())
+    # A combined class (same period in several sections) is one period: class_code "12A + 12B"
+    return merge_combined([{"class_code":db.get(AcademicClass,e.class_id).code,"weekday":e.weekday,"period":e.period,"subject":e.subject,"room":e.room,"academic_year":e.academic_year} for e in entries])
 
 
 @router.get("/teachers/{teacher_id}/timetable")
@@ -767,8 +804,8 @@ def teacher_timetable_by_id(teacher_id: int, db: Session = Depends(get_db), _: A
     if not teacher: raise HTTPException(404,"Teacher not found")
     entries=(db.query(TimetableEntry).join(AcademicClass,AcademicClass.id==TimetableEntry.class_id)
              .filter(TimetableEntry.teacher_id==teacher.id,TimetableEntry.academic_year==AcademicClass.academic_year)
-             .order_by(TimetableEntry.weekday,TimetableEntry.period).all())
-    return [{"class_code":db.get(AcademicClass,e.class_id).code,"weekday":e.weekday,"period":e.period,"subject":e.subject,"room":e.room,"academic_year":e.academic_year} for e in entries]
+             .order_by(TimetableEntry.weekday,TimetableEntry.period,AcademicClass.code).all())
+    return merge_combined([{"class_code":db.get(AcademicClass,e.class_id).code,"weekday":e.weekday,"period":e.period,"subject":e.subject,"room":e.room,"academic_year":e.academic_year} for e in entries])
 
 
 @router.put("/teachers/me/timetable")
@@ -832,6 +869,34 @@ def notice_out(db: Session, notice: Notice, cache: dict | None = None) -> dict:
 def notices_out(db: Session, notices: list[Notice]) -> list[dict]:
     cache: dict = {}
     return [notice_out(db, n, cache) for n in notices]
+
+
+def visible_notices(db: Session, account: Account):
+    """Published notices the signed-in user may read (the HM sees everything)."""
+    query = db.query(Notice).filter(Notice.published.is_(True))
+    if account.role == "admin": return query
+    if account.role == "teacher": return query.filter(Notice.audience.in_(["all", "teachers"]))
+    if account.role == "student":
+        student = student_profile(db, account)
+        return query.filter((Notice.class_id == student.class_id) | (Notice.class_id.is_(None) & Notice.audience.in_(["all", "students"])))
+    raise HTTPException(403, "Notices not available for this role")
+
+
+@router.get("/portal/notices/pinned", summary="Notices shown on the dashboard until the user closes them (last 7 days)")
+def pinned_notices(db: Session = Depends(get_db), account: Account = Depends(current_account)):
+    if account.role == "admin": return []
+    closed = db.query(NoticeDismissal.notice_id).filter(NoticeDismissal.account_id == account.id)
+    q = (visible_notices(db, account).filter(Notice.created_at >= datetime.utcnow() - timedelta(days=7), Notice.id.notin_(closed),
+                                             (Notice.author_id.is_(None)) | (Notice.author_id != account.id))
+         .order_by(Notice.created_at.desc()).limit(10))
+    return notices_out(db, q.all())
+
+
+@router.post("/portal/notices/{notice_id}/dismiss", status_code=204, response_class=Response, summary="Close a notice on the dashboard")
+def dismiss_notice(notice_id: int, db: Session = Depends(get_db), account: Account = Depends(current_account)):
+    if not visible_notices(db, account).filter(Notice.id == notice_id).first(): raise HTTPException(404, "Notice not found")
+    if not db.query(NoticeDismissal).filter_by(account_id=account.id, notice_id=notice_id).first():
+        db.add(NoticeDismissal(account_id=account.id, notice_id=notice_id)); db.commit()
 
 
 @router.get("/portal/notices")
@@ -917,7 +982,7 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
                           "detail": req.decision_note or f"{req.certificate_type.title()} certificate", "to": "/student/certificates",
                           "created_at": req.decided_at, "silent_badge": True})
         for req in leaves.filter(LeaveRequest.status != "pending", LeaveRequest.decided_at >= datetime.utcnow() - timedelta(days=3)).order_by(LeaveRequest.id.desc()).limit(5).all():
-            items.append({"key": f"leave-{req.id}-{req.status}", "kind": "leave", "title": f"Leave {req.status}", "detail": f"{req.from_date:%d %b} – {req.to_date:%d %b}",
+            items.append({"key": f"leave-{req.id}-{req.status}", "kind": "leave", "title": f"Leave {req.status}", "detail": f"{req.from_date:%d/%m/%Y} – {req.to_date:%d/%m/%Y}",
                           "to": "/student/leave", "created_at": req.decided_at, "silent_badge": True})
     # Notes of Lessons: the HM is told about plans waiting for approval; a teacher about plans the HM returned.
     plans = db.query(LessonPlan)
@@ -947,6 +1012,16 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
     elif account.role == "teacher":
         me = teacher_profile(db, account)
         homework = homework.filter(Homework.teacher_id == me.id)
+    # Homework files older than 2 days are removed (checked at most every 10 minutes); the teacher sees which ones went
+    from app.api.homework import purge_old_files
+    from app.models.entities import HomeworkFile
+    purge_old_files(db)
+    if account.role == "teacher":
+        for f in (db.query(HomeworkFile).filter(HomeworkFile.teacher_id == me.id, HomeworkFile.removed_at >= datetime.utcnow() - timedelta(days=2))
+                  .order_by(HomeworkFile.removed_at.desc()).limit(10).all()):
+            items.append({"key": f"homework-file-removed-{f.id}", "kind": "homework", "title": "Homework file removed",
+                          "detail": f"{f.name} (uploaded {f.created_at + timedelta(hours=5, minutes=30):%d/%m/%Y}) was removed after 2 days",
+                          "to": "/teacher/homework", "created_at": f.removed_at, "clear_on_visit": True})
     # Reminders: a teacher from 1 PM for today's periods still without homework; the HM from 3 PM with the day's total.
     from app.api.homework import HM_REMIND_HOUR, TEACHER_REMIND_HOUR, missing_today, now_ist
     now = now_ist()
@@ -987,6 +1062,22 @@ def class_notices(class_code: str, db: Session = Depends(get_db), account: Accou
 
 @router.post("/notices", status_code=201)
 def create_notice(data: NoticeIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    if data.targets:
+        # The same notice to several classes: one class notice each (checked first, so nothing is posted if one fails)
+        targets = []
+        for t in data.targets:
+            cls = get_class(db, t.class_code)
+            if account.role == "teacher": teacher_or_admin(account, db, cls)
+            targets.append((cls, t.subject))
+        created = []
+        for cls, subject in dict.fromkeys(targets):
+            title = f"{subject}: {data.title}" if subject else data.title
+            notice = Notice(title=title, body=data.body, audience="class", class_id=cls.id, author_id=account.id)
+            db.add(notice); created.append((cls, notice))
+        db.commit()
+        for cls, notice in created:
+            notify(db, students_of(db, cls.id), f"Notice · {notice.title}", notice.body, "/student/notices", f"notice-{notice.id}")
+        return [notice_out(db, n) for _, n in created]
     if data.audience not in {"website","all","students","teachers"}: raise HTTPException(422,"Invalid notice audience")
     cls=get_class(db,data.class_code) if data.class_code else None
     if account.role=="teacher":
@@ -1175,7 +1266,7 @@ def decide_leave(request_id: int, data: DecisionIn, db: Session = Depends(get_db
     req.status = "approved" if data.approve else "rejected"; req.decision_by = account.id; req.decision_note = data.note; req.decided_at = datetime.utcnow()
     if req.status == "approved" and req.applicant_role == "student" and req.leave_type == "normal": mark_leave_absent(db, req)
     db.commit()
-    notify(db, [req.applicant_id], f"Leave {req.status}", f"{req.from_date:%d %b} – {req.to_date:%d %b}" + (f" · {req.decision_note}" if req.decision_note else ""),
+    notify(db, [req.applicant_id], f"Leave {req.status}", f"{req.from_date:%d/%m/%Y} – {req.to_date:%d/%m/%Y}" + (f" · {req.decision_note}" if req.decision_note else ""),
            "/student/leave" if req.applicant_role == "student" else "/teacher/leave-requests", f"leave-{req.id}")
     return leave_out(db, req)
 

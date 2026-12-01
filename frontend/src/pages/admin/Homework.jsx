@@ -8,6 +8,7 @@ import { inputClass } from "../../components/portal/FormField";
 import { TableSkeleton } from "../../components/ui/Skeleton";
 import { useApiResource } from "../../hooks/useApiResource";
 import { addDays, dayLabel, isoDay } from "../../constants/homework";
+import HomeworkFiles from "../../components/homework/HomeworkFiles";
 
 const STATUS = {
   given: { label: "Given", tone: "success" },
@@ -163,9 +164,12 @@ function DayCheck() {
                   <td data-label="Homework" className="px-4 py-3 text-navy/70">
                     {r.homework.length
                       ? r.homework.map((h) => (
-                          <p key={h.id} className="whitespace-pre-line">
-                            {h.details} <span className="text-xs text-navy/40">· submit by {dayLabel(h.due_on)}</span>
-                          </p>
+                          <div key={h.id}>
+                            <p className="whitespace-pre-line">
+                              {h.details} <span className="text-xs text-navy/40">· submit by {dayLabel(h.due_on)}</span>
+                            </p>
+                            <HomeworkFiles files={h.files} />
+                          </div>
                         ))
                       : "—"}
                   </td>

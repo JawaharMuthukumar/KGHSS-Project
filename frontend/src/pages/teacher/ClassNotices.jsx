@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import PortalPageHeader from "../../components/portal/PortalPageHeader";
 import Card from "../../components/ui/Card";
+import Icon from "../../components/ui/Icon";
 import Banner from "../../components/portal/Banner";
 import FormField, { inputClass } from "../../components/portal/FormField";
 import { useMyTeacherProfile } from "../../hooks/useMyTeacherProfile";
@@ -81,13 +82,29 @@ export default function ClassNotices() {
       </div>
 
       {tab === "school" && <SchoolNotices />}
-      {tab !== "school" && target && <NoticeBoard key={`${target.code}-${target.subject || ""}`} classCode={target.code} subject={target.subject} />}
+      {tab !== "school" && target && (
+        <NoticeBoard
+          key={`${target.code}-${target.subject || ""}`}
+          classCode={target.code}
+          subject={target.subject}
+          // Every class this teacher can send to: as class teacher (whole class) and as subject teacher (subject notice)
+          allTargets={[
+            ...classes.map((c) => ({ code: c.code, subject: null })),
+            ...subjectClasses.map((c) => ({ code: c.code, subject: c.subject })),
+          ]}
+        />
+      )}
     </div>
   );
 }
 
-function NoticeBoard({ classCode, subject }) {
+const targetKey = (t) => `${t.code}|${t.subject || ""}`;
+
+function NoticeBoard({ classCode, subject, allTargets }) {
   const toast = useToast();
+  // The same notice can go to several classes at once (like homework); this class is ticked to start with
+  const [picked, setPicked] = useState(() => [targetKey({ code: classCode, subject })]);
+  const toggle = (key) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
   const { data: notices, loading, error, reload } = useApiResource(`/classes/${classCode}/notices`, { live: "notices" });
   const [form, setForm] = useState({ title: "", body: "" });
   const [submitError, setSubmitError] = useState("");
@@ -95,15 +112,19 @@ function NoticeBoard({ classCode, subject }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!picked.length) return setSubmitError("Tick at least one class.");
     setSubmitError("");
     setSubmitting(true);
     try {
-      // Subject notices carry the subject in the title so students know which teacher it is from.
-      const title = subject ? `${subject}: ${form.title}` : form.title;
-      await api.post("/notices", { title, body: form.body, class_code: classCode, audience: "students" });
+      // One class notice per ticked class; subject notices get "Subject: " in the title (added by the server)
+      const targets = picked.map((k) => {
+        const [code, subj] = k.split("|");
+        return { class_code: code, subject: subj || null };
+      });
+      await api.post("/notices", { title: form.title, body: form.body, targets });
       setForm({ title: "", body: "" });
       reload();
-      toast.success(`Notice sent to ${classCode} students`);
+      toast.success(`Notice sent to ${targets.map((t) => t.class_code).join(", ")} students`);
     } catch (err) {
       setSubmitError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
@@ -115,10 +136,29 @@ function NoticeBoard({ classCode, subject }) {
     <div className="grid lg:grid-cols-3 gap-5">
       <Card className="p-5 lg:col-span-1">
         <h2 className="font-heading font-bold text-navy text-sm mb-1">Post a Notice</h2>
-        <p className="text-xs text-navy/50 mb-4">
-          To {classCode} students{subject ? ` · ${subject}` : ""}
-        </p>
+        <p className="text-xs text-navy/50 mb-3">Tick every class that should get it</p>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Send to classes">
+            {(allTargets || []).map((t) => {
+              const key = targetKey(t);
+              const on = picked.includes(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle(key)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                    on ? "bg-navy text-white border-navy" : "bg-white text-navy border-navy/15 hover:border-gold"
+                  }`}
+                >
+                  <Icon name={on ? "CircleCheck" : "Circle"} size={13} />
+                  {t.code}
+                  {t.subject ? <span className="opacity-70">· {t.subject}</span> : <span className="opacity-70">· Class</span>}
+                </button>
+              );
+            })}
+          </div>
           <FormField label="Title" htmlFor="title" required>
             <input
               id="title"
@@ -145,7 +185,7 @@ function NoticeBoard({ classCode, subject }) {
             disabled={submitting}
             className="bg-gold text-navy-dark font-semibold text-sm py-2.5 rounded-full hover:bg-gold-light transition-colors disabled:opacity-60"
           >
-            {submitting ? "Sending…" : "Send Notice"}
+            {submitting ? "Sending…" : picked.length > 1 ? `Send to ${picked.length} classes` : "Send Notice"}
           </button>
         </form>
       </Card>

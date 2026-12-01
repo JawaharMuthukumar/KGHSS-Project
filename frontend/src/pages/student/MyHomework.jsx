@@ -7,6 +7,7 @@ import EmptyState from "../../components/portal/EmptyState";
 import { ContentSkeleton } from "../../components/ui/Skeleton";
 import { useApiResource } from "../../hooks/useApiResource";
 import { dayLabel } from "../../constants/homework";
+import HomeworkFiles from "../../components/homework/HomeworkFiles";
 
 /** Student: their class's homework — still to submit first, then the last two weeks' homework. */
 export default function MyHomework() {
@@ -78,6 +79,7 @@ function Section({ title, items, today, empty }) {
               </span>
             </div>
             <p className="text-sm text-navy/75 mt-1 whitespace-pre-line">{h.details}</p>
+            <HomeworkFiles files={h.files} />
             <p className="text-xs text-navy/40 mt-1">Given {dayLabel(h.given_on)}</p>
           </div>
         ))}

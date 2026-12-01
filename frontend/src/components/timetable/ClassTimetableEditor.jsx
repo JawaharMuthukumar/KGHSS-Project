@@ -13,7 +13,9 @@ import TimetableGrid from "./TimetableGrid";
 import SubjectCombobox from "./SubjectCombobox";
 
 const cellKey = (weekday, period) => `${weekday}-${period}`;
-const emptyCell = { subject: "", teacher_id: "" };
+// combined_with: other classes that take this period together (saved); combine: what the HM wants it to be
+const emptyCell = { subject: "", teacher_id: "", combined_with: [], combine: [] };
+const sameList = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 // A soft accent per subject so the week reads at a glance (cycled by subject position).
 const ACCENTS = [
@@ -29,10 +31,16 @@ const ACCENTS = [
   "border-l-pink-500",
 ];
 
-/** Edit one class's weekly timetable (Admin → Timetables, Teacher → Class Timetable). */
-export default function ClassTimetableEditor({ classCode }) {
+/**
+ * Edit one class's weekly timetable (Admin → Timetables, Teacher → Class Timetable). `canCombine` (HM): a period can
+ * also be put into other sections of the same standard — a combined class the teacher takes together (e.g. 12A + 12B).
+ */
+export default function ClassTimetableEditor({ classCode, canCombine = false }) {
   const toast = useToast();
-  const { data: entries, loading, error } = useApiResource(`/classes/${classCode}/timetable`, { deps: [classCode] });
+  const { data: entries, loading, error, reload } = useApiResource(`/classes/${classCode}/timetable`, { deps: [classCode] });
+  const { data: allClasses } = useApiResource("/classes", { enabled: canCombine });
+  const grade = (allClasses || []).find((c) => c.code === classCode)?.grade;
+  const sections = (allClasses || []).filter((c) => c.grade === grade && c.code !== classCode).map((c) => c.code);
   const { data: subjectData } = useApiResource(`/classes/${classCode}/subjects`, { deps: [classCode] });
   const { data: assignments } = useApiResource(`/classes/${classCode}/subject-teachers`, { deps: [classCode] });
   const [grid, setGrid] = useState({});
@@ -44,7 +52,8 @@ export default function ClassTimetableEditor({ classCode }) {
   useEffect(() => {
     const map = {};
     (entries || []).forEach((e) => {
-      map[cellKey(e.weekday, e.period)] = { subject: e.subject || "", teacher_id: e.teacher_id || "" };
+      const combined = e.combined_with || [];
+      map[cellKey(e.weekday, e.period)] = { subject: e.subject || "", teacher_id: e.teacher_id || "", combined_with: combined, combine: combined };
     });
     setGrid(map);
     setDirty(false);
@@ -79,7 +88,8 @@ export default function ClassTimetableEditor({ classCode }) {
     const key = cellKey(editing.weekday, editing.period);
     setGrid((prev) => {
       const next = { ...prev };
-      if (cell.subject.trim()) next[key] = { subject: cell.subject.trim(), teacher_id: cell.teacher_id };
+      const saved = prev[key]?.combined_with || [];
+      if (cell.subject.trim()) next[key] = { subject: cell.subject.trim(), teacher_id: cell.teacher_id, combined_with: saved, combine: cell.teacher_id ? cell.combine || [] : [] };
       else delete next[key];
       return next;
     });
@@ -103,8 +113,22 @@ export default function ClassTimetableEditor({ classCode }) {
         });
       });
       await api.put(`/classes/${classCode}/timetable`, { academic_year: "2026-2027", entries: payload });
+      // Combined classes: put the same period into the ticked sections, and clear it from unticked ones
+      for (const [key, cell] of Object.entries(grid)) {
+        if (!canCombine || !cell.teacher_id || sameList(cell.combine || [], cell.combined_with || [])) continue;
+        const [weekday, period] = key.split("-").map(Number);
+        await api.put("/timetable/combine", {
+          weekday,
+          period,
+          subject: cell.subject,
+          teacher_id: Number(cell.teacher_id),
+          add: cell.combine,
+          remove: (cell.combined_with || []).filter((c) => !cell.combine.includes(c)),
+        });
+      }
       setDirty(false);
       toast.success(`Timetable saved for ${classCode}`);
+      reload();
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
@@ -153,6 +177,9 @@ export default function ClassTimetableEditor({ classCode }) {
               >
                 <span className="block text-sm font-semibold text-navy truncate">{cell.subject}</span>
                 <span className={`block text-[11px] truncate ${name ? "text-navy/55" : "text-amber-600"}`}>{name || "No teacher"}</span>
+                {cell.combine?.length > 0 && (
+                  <span className="block text-[10px] font-semibold text-teal truncate">Combined: {[classCode, ...cell.combine].join(" + ")}</span>
+                )}
               </button>
             );
           }}
@@ -183,6 +210,8 @@ export default function ClassTimetableEditor({ classCode }) {
             subjectOptions={subjectOptions}
             teachersFor={teachersFor}
             teacherName={teacherName}
+            sections={canCombine ? sections : []}
+            classCode={classCode}
             onApply={applySlot}
             onCancel={() => setEditing(null)}
           />
@@ -192,8 +221,10 @@ export default function ClassTimetableEditor({ classCode }) {
   );
 }
 
-function SlotEditor({ initial, subjectOptions, teachersFor, teacherName, onApply, onCancel }) {
-  const [cell, setCell] = useState({ subject: initial.subject, teacher_id: initial.teacher_id });
+function SlotEditor({ initial, subjectOptions, teachersFor, teacherName, sections, classCode, onApply, onCancel }) {
+  const [cell, setCell] = useState({ subject: initial.subject, teacher_id: initial.teacher_id, combine: initial.combine || [] });
+  const toggleSection = (code) =>
+    setCell((c) => ({ ...c, combine: c.combine.includes(code) ? c.combine.filter((x) => x !== code) : [...c.combine, code] }));
   const options = teachersFor(cell.subject);
   // Keep a previously saved teacher visible even if the assignment has since changed.
   const current = cell.teacher_id && !options.some((o) => String(o.id) === String(cell.teacher_id))
@@ -203,7 +234,7 @@ function SlotEditor({ initial, subjectOptions, teachersFor, teacherName, onApply
   // Picking a subject selects that subject's assigned teacher for this class (or none if unassigned).
   const setSubject = (subject) => {
     const assigned = teachersFor(subject)[0]?.id || "";
-    setCell({ subject, teacher_id: assigned });
+    setCell((c) => ({ subject, teacher_id: assigned, combine: c.combine }));
   };
 
   return (
@@ -245,6 +276,34 @@ function SlotEditor({ initial, subjectOptions, teachersFor, teacherName, onApply
         </select>
       </FormField>
 
+      {sections.length > 0 && (
+        <div>
+          <p className="text-sm font-semibold text-navy mb-1">Combined class — this period also for</p>
+          <p className="text-xs text-navy/50 mb-2">
+            Tick the sections this teacher takes together with {classCode} in this period. Their timetable gets the same subject and teacher
+            (replacing what they have in this period).
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {sections.map((code) => {
+              const on = cell.combine.includes(code);
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  disabled={!cell.teacher_id}
+                  aria-pressed={on}
+                  onClick={() => toggleSection(code)}
+                  className={`px-3 py-1 rounded-full text-xs border transition-colors disabled:opacity-50 ${on ? "bg-teal text-white border-teal" : "bg-white text-navy border-navy/15 hover:border-gold"}`}
+                >
+                  {code}
+                </button>
+              );
+            })}
+          </div>
+          {!cell.teacher_id && <p className="text-xs text-amber-600 mt-1">Choose the teacher first.</p>}
+        </div>
+      )}
+
       <div className="flex items-center gap-3 mt-2">
         <button
           type="submit"
@@ -264,7 +323,7 @@ function SlotEditor({ initial, subjectOptions, teachersFor, teacherName, onApply
       {initial.subject && (
         <button
           type="button"
-          onClick={() => onApply({ subject: "", teacher_id: "" })}
+          onClick={() => onApply({ subject: "", teacher_id: "", combine: [] })}
           className="flex items-center justify-center gap-1.5 border border-red-200 text-red-600 font-semibold text-sm py-2.5 rounded-full hover:bg-red-50 transition-colors"
         >
           <Icon name="Trash2" size={15} />

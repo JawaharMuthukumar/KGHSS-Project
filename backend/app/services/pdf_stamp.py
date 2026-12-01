@@ -38,7 +38,7 @@ def stamp_approval(pdf: bytes, signature_png: str, approved_at: datetime, approv
     c.setFillColor(INK); c.setFont("Helvetica", 7.5)
     c.drawCentredString(x + BOX_W / 2, y + 19, f"{approver}, GHSS Kangayampalayam")
     c.setFont("Helvetica-Bold", 8)
-    c.drawCentredString(x + BOX_W / 2, y + 8, approved_at.strftime("%d %b %Y, %I:%M %p"))
+    c.drawCentredString(x + BOX_W / 2, y + 8, approved_at.strftime("%d/%m/%Y, %I:%M %p"))
     c.save()
     page.merge_page(PdfReader(BytesIO(overlay.getvalue())).pages[0])
     out = BytesIO(); writer.write(out)

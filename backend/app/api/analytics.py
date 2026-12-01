@@ -397,11 +397,13 @@ def _timetable(db: Session, teacher_ids: list[int]) -> dict[int, list[dict]]:
             .join(AcademicClass, AcademicClass.id == TimetableEntry.class_id)
             .filter(TimetableEntry.teacher_id.in_(teacher_ids), TimetableEntry.academic_year == AcademicClass.academic_year,
                     AcademicClass.is_active.is_(True))
-            .order_by(TimetableEntry.weekday, TimetableEntry.period).all()) if teacher_ids else []
+            .order_by(TimetableEntry.weekday, TimetableEntry.period, AcademicClass.code).all()) if teacher_ids else []
     out = defaultdict(list)
     for tid, wd, period, code, subj in rows:
         out[tid].append({"weekday": wd, "period": period, "class_code": code, "subject": subj})
-    return out
+    # A combined class ("12A + 12B" in one period) counts as one period
+    from app.services.timetable import merge_combined
+    return defaultdict(list, {tid: merge_combined(es) for tid, es in out.items()})
 
 
 @router.get("/teacher/{teacher_id}", summary="HM: one teacher's classes, subject results per exam (with failing students) and timetable")

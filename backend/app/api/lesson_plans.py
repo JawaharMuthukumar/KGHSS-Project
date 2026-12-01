@@ -38,7 +38,7 @@ def weeks_now(db: Session) -> list[date]:
 
 def week_label(m: date) -> str:
     fri = m + timedelta(days=4)
-    return f"{m:%d %b} – {fri:%d %b %Y}"
+    return f"{m:%d/%m/%Y} – {fri:%d/%m/%Y}"
 
 
 def plan_out(p: LessonPlan, codes: dict, teachers: dict, deciders: dict) -> dict:

@@ -87,7 +87,7 @@ def notes_archive(db: Session = Depends(get_db), _: Account = Depends(require_ro
                  .order_by(LessonPlan.week_start, LessonPlan.class_id, LessonPlan.subject).yield_per(20))
         for p in plans:
             fri = p.week_start.toordinal() + 4
-            folder = f"Week {number[p.week_start]:02d} - {p.week_start:%d %b} to {date.fromordinal(fri):%d %b %Y}"
+            folder = f"Week {number[p.week_start]:02d} - {p.week_start:%d-%m-%Y} to {date.fromordinal(fri):%d-%m-%Y}"
             name = _safe(f"{codes.get(p.class_id, '')} {p.subject} - {names.get(p.teacher_id, '')} - {p.status}")
             zf.writestr(f"{folder}/{name}.pdf", p.pdf)
     buf.seek(0)

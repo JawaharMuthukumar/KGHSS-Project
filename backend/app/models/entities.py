@@ -114,6 +114,21 @@ class Homework(Base):
     details: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    file_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)  # HomeworkFile ids (shared when given to several classes)
+
+
+class HomeworkFile(Base):
+    """An image or PDF attached to homework. Kept for 2 days only (free database plan): after that the file bytes are
+    deleted (removed_at set) — the homework text stays — and the teacher is told."""
+    __tablename__ = "homework_files"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("teachers.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    mime: Mapped[str] = mapped_column(String(60))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
 
 
 class PushSubscription(Base):
@@ -269,6 +284,16 @@ class Notice(Base):
     author_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True)
     published: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+
+
+class NoticeDismissal(Base):
+    """A notice the user closed on their dashboard (it stays in Notices; it just stops showing as an alert)."""
+    __tablename__ = "notice_dismissals"
+    __table_args__ = (UniqueConstraint("account_id", "notice_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    notice_id: Mapped[int] = mapped_column(ForeignKey("notices.id", ondelete="CASCADE"), index=True)
+    dismissed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class CertificateRequest(Base):

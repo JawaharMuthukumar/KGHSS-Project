@@ -10,6 +10,7 @@ import { useApiResource } from "../../hooks/useApiResource";
 import { useMyTeacherProfile } from "../../hooks/useMyTeacherProfile";
 import { useAuth } from "../../context/AuthContext";
 import { DashboardSkeleton } from "../../components/ui/Skeleton";
+import PinnedNotices from "../../components/portal/PinnedNotices";
 
 const quickLinks = [
   { to: "/teacher/students/new", label: "Add Student to My Class", icon: "UserPlus" },
@@ -99,6 +100,8 @@ export default function TeacherDashboard() {
           )
         }
       />
+
+      <PinnedNotices />
 
       {error && <p className="text-sm text-red-600 mb-4">Could not load the dashboard. {error.message}</p>}
 

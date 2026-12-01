@@ -16,6 +16,7 @@ const audiences = [
   { value: "all", label: "All (Teachers & Students)" },
   { value: "students", label: "All Students" },
   { value: "teachers", label: "All Teachers" },
+  { value: "classes", label: "Selected classes (students)" },
 ];
 
 const TABS = [
@@ -32,14 +33,24 @@ export default function AdminNotices() {
   const [form, setForm] = useState({ title: "", body: "", audience: "website" });
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [picked, setPicked] = useState([]); // class codes for "Selected classes"
+  const toggleClass = (code) => setPicked((p) => (p.includes(code) ? p.filter((c) => c !== code) : [...p, code]));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.audience === "classes" && !picked.length) return setSubmitError("Tick at least one class.");
     setSubmitError("");
     setSubmitting(true);
     try {
-      await api.post("/notices", form);
-      setTab(tabFor(form.audience));
+      if (form.audience === "classes") {
+        // One class notice per ticked class: only those classes' students get it
+        await api.post("/notices", { title: form.title, body: form.body, targets: picked.map((code) => ({ class_code: code })) });
+        setTab("students");
+        setPicked([]);
+      } else {
+        await api.post("/notices", form);
+        setTab(tabFor(form.audience));
+      }
       setForm({ title: "", body: "", audience: "website" });
       reload();
     } catch (err) {
@@ -121,6 +132,36 @@ export default function AdminNotices() {
                 ))}
               </select>
             </FormField>
+            {form.audience === "classes" && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-semibold text-navy/70">Classes</span>
+                  <button
+                    type="button"
+                    onClick={() => setPicked(picked.length === (classes || []).length ? [] : (classes || []).map((c) => c.code))}
+                    className="text-xs font-semibold text-navy/60 hover:text-navy"
+                  >
+                    {picked.length === (classes || []).length && picked.length ? "Clear" : "Select all"}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Send to classes">
+                  {(classes || []).map((c) => {
+                    const on = picked.includes(c.code);
+                    return (
+                      <button
+                        key={c.code}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => toggleClass(c.code)}
+                        className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${on ? "bg-navy text-white border-navy" : "bg-white text-navy border-navy/15 hover:border-gold"}`}
+                      >
+                        {c.code}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <FormField label="Message" htmlFor="n-body" required>
               <textarea
                 id="n-body"
@@ -137,7 +178,7 @@ export default function AdminNotices() {
               disabled={submitting}
               className="bg-gold text-navy-dark font-semibold text-sm py-2.5 rounded-full hover:bg-gold-light transition-colors disabled:opacity-60"
             >
-              {submitting ? "Posting…" : "Post Notice"}
+              {submitting ? "Posting…" : form.audience === "classes" && picked.length > 1 ? `Post to ${picked.length} classes` : "Post Notice"}
             </button>
           </form>
         </Card>

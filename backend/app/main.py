@@ -88,6 +88,7 @@ def initialize_schema_and_reference_classes():
         ("classes", "intake_open", "BOOLEAN"),
         ("accounts", "password_is_default", "BOOLEAN"),
         ("lesson_plans", "batch", "VARCHAR(36)"),
+        ("homework", "file_ids", "JSON"),
         ("leave_requests", "forward_state", "VARCHAR(20)"),
         ("leave_requests", "teacher_remark", "TEXT"),
         ("leave_requests", "forwarded_at", "TIMESTAMP"),

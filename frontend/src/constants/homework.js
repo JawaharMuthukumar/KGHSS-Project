@@ -15,6 +15,10 @@ export const nextSchoolDay = (day) => {
   return next;
 };
 
-export const dayLabel = (day) => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+/** "Mon, 01/12/2026" — weekday plus the school's day/month/year date. */
+export const dayLabel = (day) => {
+  const d = new Date(`${day}T00:00:00`);
+  return `${d.toLocaleDateString("en-IN", { weekday: "short" })}, ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+};
 
 export const slotKey = (s) => `${s.class_code}|${s.subject}`;

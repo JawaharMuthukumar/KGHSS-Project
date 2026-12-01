@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import PortalPageHeader from "../../components/portal/PortalPageHeader";
 import Card from "../../components/ui/Card";
 import Icon from "../../components/ui/Icon";
@@ -11,6 +11,8 @@ import { useApiResource } from "../../hooks/useApiResource";
 import { useToast } from "../../components/ui/Toast";
 import { api, ApiError } from "../../lib/apiClient";
 import { addDays, dayLabel, nextSchoolDay, slotKey } from "../../constants/homework";
+import HomeworkFiles, { kb } from "../../components/homework/HomeworkFiles";
+import { compressImage } from "../../lib/compressImage";
 
 /**
  * Teacher: give homework to the classes they teach (one class + subject at a time) and see what they have given.
@@ -29,6 +31,9 @@ export default function Homework() {
   const [editing, setEditing] = useState(null); // { id, details, due_on }
   const [removing, setRemoving] = useState(null);
   const [filter, setFilter] = useState("all");
+  const [files, setFiles] = useState([]); // uploaded attachments for the homework being written
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef(null);
 
   if (loadingSetup) return <ContentSkeleton rows={5} />;
   if (setupError) return <Banner tone="error">{setupError.message}</Banner>;
@@ -75,7 +80,8 @@ export default function Homework() {
     setSaving(true);
     setError("");
     try {
-      await api.post("/homework", { slots, details: details.trim(), given_on, due_on });
+      await api.post("/homework", { slots, details: details.trim(), given_on, due_on, file_ids: files.map((f) => f.id) });
+      setFiles([]);
       toast.success(`Homework given to ${slots.map((s) => `${s.class_code} · ${s.subject}`).join(", ")}`);
       setDetails("");
       setDueOn("");
@@ -86,6 +92,30 @@ export default function Homework() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Each picked file is uploaded at once (phone photos over 2 MB are shrunk first); its id goes with the homework
+  const attach = async (picked) => {
+    setUploading(true);
+    setError("");
+    const problems = [];
+    for (const original of picked) {
+      try {
+        const file = await compressImage(original);
+        if (file.size > 2 * 1024 * 1024) {
+          problems.push(`${original.name}: must be 2 MB or smaller`);
+          continue;
+        }
+        const form = new FormData();
+        form.append("file", file);
+        const saved = await api.postForm("/homework/files", form);
+        setFiles((x) => [...x, saved]);
+      } catch (err) {
+        problems.push(err instanceof ApiError ? err.message : `${original.name}: could not upload`);
+      }
+    }
+    if (problems.length) setError(problems.join(" · "));
+    setUploading(false);
   };
 
   const saveEdit = async () => {
@@ -146,6 +176,45 @@ export default function Homework() {
                 className={inputClass}
               />
             </FormField>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInput.current?.click()}
+                  className="flex items-center gap-1.5 text-xs font-semibold border border-navy/15 text-navy px-3.5 py-2 rounded-full hover:border-gold disabled:opacity-60"
+                >
+                  <Icon name={uploading ? "Loader2" : "Upload"} size={14} className={uploading ? "animate-spin" : ""} />
+                  {uploading ? "Uploading…" : "Attach images / PDF"}
+                </button>
+                <span className="text-xs text-navy/45">Each file up to 2 MB · removed automatically after 2 days (the text stays)</span>
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                className="hidden"
+                onChange={(e) => {
+                  attach([...e.target.files]);
+                  e.target.value = "";
+                }}
+              />
+              {files.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5 mt-2">
+                  {files.map((f) => (
+                    <li key={f.id} className="inline-flex items-center gap-1 text-xs bg-navy/5 text-navy rounded-full pl-2.5 pr-1 py-1">
+                      <Icon name={f.mime === "application/pdf" ? "FileText" : "Images"} size={12} />
+                      <span className="truncate max-w-[12rem]">{f.name}</span>
+                      <span className="text-navy/45">{kb(f.size)}</span>
+                      <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((y) => y.id !== f.id))} className="p-0.5 rounded-full hover:bg-navy/10">
+                        <Icon name="X" size={12} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <FormField label="Given on" htmlFor="hw-given" required>
                 <input
@@ -275,7 +344,10 @@ export default function Homework() {
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-navy/70 mt-1 whitespace-pre-line">{h.details}</p>
+                <>
+                  <p className="text-sm text-navy/70 mt-1 whitespace-pre-line">{h.details}</p>
+                  <HomeworkFiles files={h.files} />
+                </>
               )}
             </div>
           ))}

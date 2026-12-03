@@ -19,7 +19,7 @@ export default function LeaveRequests() {
     <div>
       <PortalPageHeader
         title="Leave Requests"
-        description="Approve your class's student leave, and apply for your own leave to the HM."
+        description="Verify your class's student leave letters (the HM approves them), and apply for your own leave to the HM."
       />
 
       <div className="flex gap-1 mb-5 border-b border-navy/8">
@@ -45,7 +45,7 @@ export default function LeaveRequests() {
             description="Student leave requests go to the class teacher of the student's class."
           />
         ) : (
-          <LeaveReviewPanel canForward emptyText="No student leave requests." />
+          <LeaveReviewPanel verifier emptyText="No student leave requests." />
         ))}
       {tab === "mine" && <MyLeavePanel types={TEACHER_LEAVE_TYPES} approverLabel="the HM" />}
     </div>

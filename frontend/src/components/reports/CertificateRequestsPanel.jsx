@@ -9,7 +9,8 @@ import { api, ApiError } from "../../lib/apiClient";
 import { formatDate } from "../../utils/formatDate";
 import { TableSkeleton } from "../ui/Skeleton";
 import { certStatus } from "../../constants/certificates";
-import { openPdf } from "../../lib/pdf";
+import { openPdf, viewPdf } from "../../lib/pdf";
+import Drawer from "../portal/Drawer";
 
 const decidedByLabel = (r) => {
   if (r.decided_by_role === "admin") return "HM";
@@ -21,7 +22,7 @@ const decisionDetails = (r) => (
   <>
     {r.status !== "pending" && r.decided_by_name && (
       <p className="text-[11px] text-navy/50 mt-1">
-        {r.status === "rejected" ? "Rejected" : "Approved"} by {decidedByLabel(r)} · {r.decided_by_name}
+        {r.status === "rejected" ? "Rejected" : r.decided_by_role === "admin" ? "Approved" : "Verified"} by {decidedByLabel(r)} · {r.decided_by_name}
         {r.decided_at && ` · ${formatDate(r.decided_at)}`}
       </p>
     )}
@@ -42,6 +43,7 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState("");
   const [filter, setFilter] = useState(canPrint ? "print" : "all");
+  const [viewing, setViewing] = useState(null); // the request whose application is open
 
   const toPrint = (requests || []).filter((r) => r.status === "approved");
   const shown = filter === "print" ? toPrint : requests || [];
@@ -51,6 +53,7 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
     setActionError("");
     try {
       await api.patch(`/certificates/requests/${id}`, { approve });
+      setViewing(null);
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Could not update this request. Please try again.");
@@ -65,6 +68,7 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
     setActionError("");
     try {
       await openPdf(`/certificates/requests/${r.id}/download`, undefined, `${r.certificate_type} certificate - ${r.student_name || r.id}.pdf`);
+      setViewing(null);
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Could not open the certificate. Please try again.");
@@ -73,12 +77,12 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
     }
   };
 
-  const actions = (r) => {
+  const actions = (r, inDrawer = false) => {
     const busy = busyId === r.id;
     const approve = (
       <button type="button" disabled={busy} onClick={() => decide(r.id, true)} className={`${actionBtn} text-emerald-600 hover:bg-emerald-50`}>
         <Icon name="Check" size={14} />
-        {canPrint ? "Approve" : "Approve & send to HM"}
+        {canPrint ? "Approve" : "Verify & send to HM"}
       </button>
     );
     const reject = (
@@ -90,13 +94,19 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
     const printBtn = (
       <button type="button" disabled={busy} onClick={() => print(r)} className={`${actionBtn} text-navy hover:bg-navy/6`}>
         <Icon name="Printer" size={14} />
-        {r.status === "ready" ? "Print again" : "Print"}
+        {r.status === "ready" ? "Print again" : "Approve & print"}
       </button>
     );
-    if (r.status === "pending") return <>{approve}{reject}</>;
-    if (canPrint && r.status === "approved") return <>{printBtn}{reject}</>;
-    if (canPrint && r.status === "ready") return printBtn;
-    return null;
+    const view = inDrawer ? null : (
+      <button type="button" onClick={() => setViewing(r)} className={`${actionBtn} text-navy border border-navy/12 hover:bg-navy/6`}>
+        <Icon name="Eye" size={14} />
+        View
+      </button>
+    );
+    if (r.status === "pending") return <>{view}{approve}{reject}</>;
+    if (canPrint && r.status === "approved") return <>{view}{printBtn}{reject}</>;
+    if (canPrint && r.status === "ready") return <>{view}{printBtn}</>;
+    return view;
   };
 
   return (
@@ -109,7 +119,7 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
       {canPrint && (
         <div className="flex items-center gap-1 mb-4 bg-white border border-navy/8 rounded-full p-1 w-fit">
           {[
-            { id: "print", label: `To print (${toPrint.length})` },
+            { id: "print", label: `To approve (${toPrint.length})` },
             { id: "all", label: "All requests" },
           ].map((f) => (
             <button
@@ -144,7 +154,7 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
             {!loading && shown.length === 0 && (
               <tr>
                 <td colSpan={columns} className="px-4 py-8 text-center text-navy/40">
-                  {filter === "print" ? "Nothing to print. Requests approved by class teachers will appear here." : "No certificate requests."}
+                  {filter === "print" ? "Nothing to approve. Requests verified by class teachers will appear here." : "No certificate requests."}
                 </td>
               </tr>
             )}
@@ -178,6 +188,50 @@ export default function CertificateRequestsPanel({ description, showClassTeacher
           </tbody>
         </table>
       </Card>
+
+      {/* The application in full, plus a preview of the certificate (marked PREVIEW, no HM signature) */}
+      <Drawer open={Boolean(viewing)} onClose={() => setViewing(null)} title="Certificate application">
+        {viewing && (
+          <div className="flex flex-col gap-4 text-sm">
+            <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2">
+              <dt className="text-navy/50">Student</dt>
+              <dd className="font-semibold text-navy">{viewing.student_name}</dd>
+              <dt className="text-navy/50">Class · Reg No</dt>
+              <dd className="text-navy">{[viewing.class_code, viewing.registration_no].filter(Boolean).join(" · ")}</dd>
+              <dt className="text-navy/50">Class teacher</dt>
+              <dd className="text-navy">{viewing.class_teacher_name || "Not assigned"}</dd>
+              <dt className="text-navy/50">Certificate</dt>
+              <dd className="text-navy capitalize">{viewing.certificate_type}</dd>
+              <dt className="text-navy/50">Requested</dt>
+              <dd className="text-navy">{formatDate(viewing.created_at)}</dd>
+              <dt className="text-navy/50">Status</dt>
+              <dd>
+                <Badge tone={certStatus(viewing.status).tone}>{certStatus(viewing.status).label}</Badge>
+              </dd>
+            </dl>
+            <div className="rounded-xl border border-navy/10 bg-navy/[0.02] p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-navy/45 mb-1">Purpose / note from the student</p>
+              <p className="text-navy/85 whitespace-pre-line">{viewing.note || "—"}</p>
+            </div>
+            {decisionDetails(viewing)}
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await viewPdf(`/certificates/requests/${viewing.id}/preview`, undefined, `${viewing.certificate_type} certificate preview.pdf`);
+                } catch (err) {
+                  setActionError(err instanceof ApiError ? err.message : "Could not open the preview.");
+                }
+              }}
+              className="flex items-center justify-center gap-1.5 border border-navy/15 text-navy font-semibold text-sm py-2.5 rounded-full hover:border-gold"
+            >
+              <Icon name="FileText" size={15} /> Preview the certificate
+            </button>
+            <p className="text-xs text-navy/45">The preview shows the student's details as they will print (marked PREVIEW, without the HM's signature) — check them before you verify or approve.</p>
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-navy/8">{actions(viewing, true)}</div>
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }

@@ -17,18 +17,23 @@ const audiences = [
   { value: "students", label: "All Students" },
   { value: "teachers", label: "All Teachers" },
   { value: "classes", label: "Selected classes (students)" },
+  { value: "some_teachers", label: "Selected teachers" },
 ];
 
 const TABS = [
   { key: "website", label: "Website", audiences: ["website"] },
-  { key: "teachers", label: "Teachers", audiences: ["teachers", "all"] },
+  { key: "teachers", label: "Teachers", audiences: ["teachers", "all", "teacher"] },
   { key: "students", label: "Students", audiences: ["students", "all", "class"] },
 ];
-const tabFor = (audience) => (audience === "website" ? "website" : audience === "teachers" ? "teachers" : "students");
+const tabFor = (audience) => (audience === "website" ? "website" : ["teachers", "some_teachers"].includes(audience) ? "teachers" : "students");
 
 export default function AdminNotices() {
   const { data: notices, loading, error, reload } = useApiResource("/portal/notices");
   const { data: classes } = useApiResource("/classes");
+  const { data: teachersList } = useApiResource("/teachers");
+  const teachers = (teachersList || []).filter((t) => t.is_active).sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const [pickedTeachers, setPickedTeachers] = useState([]);
+  const toggleTeacher = (id) => setPickedTeachers((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const [tab, setTab] = useState("website");
   const [form, setForm] = useState({ title: "", body: "", audience: "website" });
   const [submitError, setSubmitError] = useState("");
@@ -39,10 +44,16 @@ export default function AdminNotices() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (form.audience === "classes" && !picked.length) return setSubmitError("Tick at least one class.");
+    if (form.audience === "some_teachers" && !pickedTeachers.length) return setSubmitError("Tick at least one teacher.");
     setSubmitError("");
     setSubmitting(true);
     try {
-      if (form.audience === "classes") {
+      if (form.audience === "some_teachers") {
+        // Only the ticked teachers see it (on their dashboard until they close it, plus a notification)
+        await api.post("/notices", { title: form.title, body: form.body, teacher_ids: pickedTeachers });
+        setTab("teachers");
+        setPickedTeachers([]);
+      } else if (form.audience === "classes") {
         // One class notice per ticked class: only those classes' students get it
         await api.post("/notices", { title: form.title, body: form.body, targets: picked.map((code) => ({ class_code: code })) });
         setTab("students");
@@ -82,6 +93,7 @@ export default function AdminNotices() {
         <div className="flex items-center gap-2 mb-1">
           <p className="text-sm font-semibold text-navy">{n.title}</p>
           {n.audience === "all" && <Badge tone="navy">Teachers &amp; Students</Badge>}
+          {n.audience === "teacher" && <Badge tone="gold">To: {n.recipient_name}</Badge>}
         </div>
         <p className="text-sm text-navy/60 whitespace-pre-line">{n.body}</p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
@@ -162,6 +174,27 @@ export default function AdminNotices() {
                 </div>
               </div>
             )}
+            {form.audience === "some_teachers" && (
+              <div>
+                <span className="block text-xs font-semibold text-navy/70 mb-1.5">Teachers · only they will see this notice</span>
+                <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto" role="group" aria-label="Send to teachers">
+                  {teachers.map((t) => {
+                    const on = pickedTeachers.includes(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => toggleTeacher(t.id)}
+                        className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${on ? "bg-navy text-white border-navy" : "bg-white text-navy border-navy/15 hover:border-gold"}`}
+                      >
+                        {t.full_name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <FormField label="Message" htmlFor="n-body" required>
               <textarea
                 id="n-body"
@@ -178,7 +211,13 @@ export default function AdminNotices() {
               disabled={submitting}
               className="bg-gold text-navy-dark font-semibold text-sm py-2.5 rounded-full hover:bg-gold-light transition-colors disabled:opacity-60"
             >
-              {submitting ? "Posting…" : form.audience === "classes" && picked.length > 1 ? `Post to ${picked.length} classes` : "Post Notice"}
+              {submitting
+                ? "Posting…"
+                : form.audience === "classes" && picked.length > 1
+                  ? `Post to ${picked.length} classes`
+                  : form.audience === "some_teachers" && pickedTeachers.length > 1
+                    ? `Send to ${pickedTeachers.length} teachers`
+                    : "Post Notice"}
             </button>
           </form>
         </Card>

@@ -35,7 +35,7 @@ const ACCENTS = [
  * Edit one class's weekly timetable (Admin → Timetables, Teacher → Class Timetable). `canCombine` (HM): a period can
  * also be put into other sections of the same standard — a combined class the teacher takes together (e.g. 12A + 12B).
  */
-export default function ClassTimetableEditor({ classCode, canCombine = false }) {
+export default function ClassTimetableEditor({ classCode, canCombine = false, readOnly = false }) {
   const toast = useToast();
   const { data: entries, loading, error, reload } = useApiResource(`/classes/${classCode}/timetable`, { deps: [classCode] });
   const { data: allClasses } = useApiResource("/classes", { enabled: canCombine });
@@ -145,7 +145,9 @@ export default function ClassTimetableEditor({ classCode, canCombine = false }) 
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <p className="text-sm text-navy/55">
-          {filled} of {WEEKDAYS.length * PERIODS.length} periods filled · click a period to set its subject and teacher
+          {readOnly
+            ? "Only the Head Master can change the timetable. Ask the HM if a period or teacher needs to change."
+            : `${filled} of ${WEEKDAYS.length * PERIODS.length} periods filled · click a period to set its subject and teacher`}
         </p>
         {dirty && <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">Unsaved changes</span>}
       </div>
@@ -155,6 +157,18 @@ export default function ClassTimetableEditor({ classCode, canCombine = false }) 
           cellClassName="min-w-[7.5rem]"
           renderCell={(weekday, period) => {
             const cell = grid[cellKey(weekday, period)];
+            // Teachers: the same grid, view only (no buttons)
+            if (readOnly) {
+              if (!cell) return <div className="w-full h-14 flex items-center justify-center rounded-xl border border-dashed border-navy/10 text-navy/25 text-xs">—</div>;
+              const who = teacherName(cell.teacher_id);
+              return (
+                <div className={`w-full h-14 px-2.5 flex flex-col justify-center text-left rounded-xl border border-navy/10 border-l-4 ${accentFor(cell.subject)} bg-white`}>
+                  <span className="block text-sm font-semibold text-navy truncate">{cell.subject}</span>
+                  <span className="block text-[11px] truncate text-navy/55">{who || "—"}</span>
+                  {cell.combine?.length > 0 && <span className="block text-[10px] font-semibold text-teal truncate">Combined: {[classCode, ...cell.combine].join(" + ")}</span>}
+                </div>
+              );
+            }
             if (!cell) {
               return (
                 <button
@@ -186,7 +200,7 @@ export default function ClassTimetableEditor({ classCode, canCombine = false }) 
         />
       </Card>
 
-      <div className="mt-5 flex justify-end">
+      {!readOnly && <div className="mt-5 flex justify-end">
         <button
           type="button"
           onClick={handleSave}
@@ -196,7 +210,7 @@ export default function ClassTimetableEditor({ classCode, canCombine = false }) 
           <Icon name="Save" size={15} />
           {saving ? "Saving…" : "Save Timetable"}
         </button>
-      </div>
+      </div>}
 
       <Drawer
         open={Boolean(editing)}

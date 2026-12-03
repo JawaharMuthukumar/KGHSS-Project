@@ -152,6 +152,8 @@ class NoticeIn(BaseModel):
     class_code: str | None = None
     # Several classes at once: one class notice per class (students of those classes only)
     targets: list[NoticeTarget] | None = Field(default=None, max_length=40)
+    # HM only: particular teachers (Teacher ids) — each gets the notice privately
+    teacher_ids: list[int] | None = Field(default=None, max_length=100)
 
 
 class NoticeUpdate(BaseModel):

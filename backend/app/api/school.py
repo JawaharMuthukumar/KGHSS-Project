@@ -811,6 +811,8 @@ def teacher_timetable_by_id(teacher_id: int, db: Session = Depends(get_db), _: A
 
 @router.put("/teachers/me/timetable")
 def replace_teacher_timetable(data: TimetableIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    # Timetables (and so teacher allocation) are set by the HM only, class by class
+    if account.role=="teacher": raise HTTPException(403,"Only the HM can change timetables")
     teacher=teacher_profile(db,account) if account.role=="teacher" else None
     if account.role=="admin": raise HTTPException(422,"Admin must edit a teacher schedule through class timetable entries")
     db.query(TimetableEntry).filter_by(teacher_id=teacher.id,academic_year=data.academic_year).delete()
@@ -826,10 +828,9 @@ def replace_teacher_timetable(data: TimetableIn, db: Session = Depends(get_db), 
 
 
 @router.put("/classes/{class_code}/timetable")
-def replace_class_timetable(class_code: str, data: TimetableIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
-    cls=get_class(db,class_code); teacher_or_admin(account,db,cls)
-    if account.role=="teacher":
-        if not is_class_teacher_of(db,teacher_profile(db,account),cls): raise HTTPException(403,"Only the class teacher may edit this timetable")
+def replace_class_timetable(class_code: str, data: TimetableIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin"))):
+    """The HM sets every class's timetable (who teaches which period); teachers only view theirs."""
+    cls=get_class(db,class_code)
     db.query(TimetableEntry).filter_by(class_id=cls.id,academic_year=cls.academic_year).delete()
     db.add_all([TimetableEntry(class_id=cls.id,teacher_id=e.teacher_id,weekday=e.weekday,period=e.period,subject=e.subject,room=e.room,academic_year=cls.academic_year) for e in data.entries])
     db.commit(); return {"class_code":cls.code,"entries_saved":len(data.entries)}
@@ -863,7 +864,9 @@ def notice_author(db: Session, notice: Notice, cache: dict | None = None) -> dic
 
 def notice_out(db: Session, notice: Notice, cache: dict | None = None) -> dict:
     cls = db.get(AcademicClass, notice.class_id) if notice.class_id else None
+    recipient = db.get(Account, notice.recipient_id) if notice.recipient_id else None
     return {"id": notice.id, "title": notice.title, "body": notice.body, "audience": notice.audience, "class_id": notice.class_id,
+            "recipient_name": recipient.full_name if recipient else None,
             "class_code": cls.code if cls else None, "author_id": notice.author_id, "published": notice.published, "created_at": notice.created_at, **notice_author(db, notice, cache)}
 
 
@@ -876,7 +879,7 @@ def visible_notices(db: Session, account: Account):
     """Published notices the signed-in user may read (the HM sees everything)."""
     query = db.query(Notice).filter(Notice.published.is_(True))
     if account.role == "admin": return query
-    if account.role == "teacher": return query.filter(Notice.audience.in_(["all", "teachers"]))
+    if account.role == "teacher": return query.filter(Notice.audience.in_(["all", "teachers"]) | (Notice.recipient_id == account.id))
     if account.role == "student":
         student = student_profile(db, account)
         return query.filter((Notice.class_id == student.class_id) | (Notice.class_id.is_(None) & Notice.audience.in_(["all", "students"])))
@@ -906,7 +909,7 @@ def portal_notices(db: Session = Depends(get_db), account: Account = Depends(cur
     if account.role=="admin":
         query=db.query(Notice).filter_by(published=True)
     elif account.role=="teacher":
-        query=db.query(Notice).filter(Notice.published.is_(True),Notice.audience.in_(["all","teachers"]))
+        query=db.query(Notice).filter(Notice.published.is_(True),Notice.audience.in_(["all","teachers"])|(Notice.recipient_id==account.id))
     elif account.role=="student":
         student=student_profile(db,account)
         query=db.query(Notice).filter(Notice.published.is_(True),((Notice.class_id==student.class_id)|(Notice.class_id.is_(None)&Notice.audience.in_(["all","students"]))))
@@ -937,8 +940,8 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
         cert_pending = certs.filter(CertificateRequest.status == "pending"); cert_link = "/teacher/certificates"
         leaves = leaves.filter(LeaveRequest.applicant_role == "student", LeaveRequest.class_id.in_(class_ids))
         # Waiting on the class teacher: new requests and ones the HM replied on (not those still with the HM)
-        leave_pending = leaves.filter(LeaveRequest.status == "pending", (LeaveRequest.forward_state.is_(None)) | (LeaveRequest.forward_state == "hm_replied")); leave_link = "/teacher/leave-requests"
-        notices = notices.filter(Notice.audience.in_(["all", "teachers"]))
+        leave_pending = leaves.filter(LeaveRequest.status == "pending", (LeaveRequest.forward_state.is_(None)) | (LeaveRequest.forward_state == "hm_replied")); leave_link = "/teacher/leave-requests"  # to verify
+        notices = notices.filter(Notice.audience.in_(["all", "teachers"]) | (Notice.recipient_id == account.id))
     elif account.role == "student":
         student = student_profile(db, account)
         certs = certs.filter(CertificateRequest.student_id == student.id); leaves = leaves.filter(LeaveRequest.applicant_id == account.id)
@@ -965,8 +968,8 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
     if account.role == "admin":
         for req in leaves.filter(LeaveRequest.forward_state == "with_hm", LeaveRequest.status == "pending").order_by(LeaveRequest.forwarded_at.desc()).limit(10).all():
             s = db.get(Student, req.student_id)
-            items.append({"key": f"leave-fwd-{req.id}-{int(req.forwarded_at.timestamp()) if req.forwarded_at else 0}", "kind": "leave", "title": "Student leave forwarded to you",
-                          "detail": f"{s.account.full_name if s else 'Student'} · {s.school_class.code if s else ''} · {req.teacher_remark or ''}", "to": "/admin/leave-requests", "created_at": req.forwarded_at})
+            items.append({"key": f"leave-fwd-{req.id}-{int(req.forwarded_at.timestamp()) if req.forwarded_at else 0}", "kind": "leave", "title": "Student leave to approve",
+                          "detail": f"{s.account.full_name if s else 'Student'} · {s.school_class.code if s else ''}" + (f" · {req.teacher_remark}" if req.teacher_remark else ""), "to": "/admin/leave-requests", "created_at": req.forwarded_at})
     if account.role == "student":
         # Progress messages: approved = moved to the HM (no badge), printed = collect it from the HM (badge for a week), rejected.
         recent = datetime.utcnow() - timedelta(days=7)
@@ -1079,6 +1082,16 @@ def create_notice(data: NoticeIn, db: Session = Depends(get_db), account: Accoun
         for cls, notice in created:
             notify(db, students_of(db, cls.id), f"Notice · {notice.title}", notice.body, "/student/notices", f"notice-{notice.id}")
         return [notice_out(db, n) for _, n in created]
+    if data.teacher_ids:
+        # The HM writes to particular teachers only (e.g. "please sign your class's student notes"): one notice each
+        if account.role != "admin": raise HTTPException(403, "Only the HM can send notices to teachers")
+        teachers = db.query(Teacher).filter(Teacher.id.in_(data.teacher_ids)).all()
+        if len(teachers) != len(set(data.teacher_ids)): raise HTTPException(404, "A chosen teacher was not found")
+        created = [Notice(title=data.title, body=data.body, audience="teacher", recipient_id=t.account_id, author_id=account.id) for t in teachers]
+        db.add_all(created); db.commit()
+        for n in created:
+            notify(db, [n.recipient_id], f"Notice from the HM · {n.title}", n.body, "/teacher/notices", f"notice-{n.id}")
+        return [notice_out(db, n) for n in created]
     if data.audience not in {"website","all","students","teachers"}: raise HTTPException(422,"Invalid notice audience")
     cls=get_class(db,data.class_code) if data.class_code else None
     if account.role=="teacher":
@@ -1172,8 +1185,8 @@ def decide_certificate(request_id: int, data: DecisionIn, db: Session = Depends(
     db.commit()
     out=certificate_out(db, req); student=db.get(Student,req.student_id); kind=req.certificate_type.title()
     if req.status=="approved":
-        notify(db, admins(db), "Certificate to print", f"{out['student_name']} · {kind}", "/admin/certificates", f"certificate-{req.id}")
-        notify(db, [student.account_id], "Certificate request approved", f"{kind} certificate moved to the Head Master", "/student/certificates", f"certificate-{req.id}")
+        notify(db, admins(db), "Certificate to approve", f"{out['student_name']} · {kind} · verified by the class teacher", "/admin/certificates", f"certificate-{req.id}")
+        notify(db, [student.account_id], "Certificate request verified", f"{kind} certificate verified by your class teacher — sent to the Head Master for approval", "/student/certificates", f"certificate-{req.id}")
     else:
         notify(db, [student.account_id], "Certificate request rejected", req.decision_note or f"{kind} certificate", "/student/certificates", f"certificate-{req.id}")
     return out
@@ -1259,36 +1272,63 @@ def decide_leave(request_id: int, data: DecisionIn, db: Session = Depends(get_db
     req = db.get(LeaveRequest, request_id)
     if not req: raise HTTPException(404, "Leave request not found")
     if req.applicant_role == "teacher" and account.role != "admin": raise HTTPException(403, "Only the HM may decide teacher leave")
-    if req.applicant_role == "student":
-        if account.role != "teacher": raise HTTPException(403, "Student leave is decided by the class teacher")
+    if req.applicant_role == "student" and account.role == "teacher":
+        # The class teacher verifies (and sends to the HM) or rejects; only the HM approves
         if not is_class_teacher_of(db, teacher_profile(db, account), db.get(AcademicClass, req.class_id)):
-            raise HTTPException(403, "Only the assigned class teacher may decide this request")
+            raise HTTPException(403, "Only the assigned class teacher may verify this request")
+        if data.approve: raise HTTPException(422, "Verify and send it to the HM — the Head Master approves leave")
+        if req.forward_state == "with_hm": raise HTTPException(409, "Already sent to the HM")
     if req.status != "pending": raise HTTPException(409, "Request has already been decided")
     req.status = "approved" if data.approve else "rejected"; req.decision_by = account.id; req.decision_note = data.note; req.decided_at = datetime.utcnow()
     if req.status == "approved" and req.applicant_role == "student" and req.leave_type == "normal": mark_leave_absent(db, req)
     db.commit()
     notify(db, [req.applicant_id], f"Leave {req.status}", f"{req.from_date:%d/%m/%Y} – {req.to_date:%d/%m/%Y}" + (f" · {req.decision_note}" if req.decision_note else ""),
            "/student/leave" if req.applicant_role == "student" else "/teacher/leave-requests", f"leave-{req.id}")
+    if req.applicant_role == "student" and account.role == "admin":
+        notify(db, class_teachers_of(db, req.class_id), f"HM {req.status} a leave", f"{db.get(Account, req.applicant_id).full_name} · {req.from_date:%d/%m/%Y} – {req.to_date:%d/%m/%Y}",
+               "/teacher/leave-requests", f"leave-{req.id}")
     return leave_out(db, req)
+
+
+@router.get("/leave-requests/{request_id}", summary="One leave request with the applicant's other leave this year (to view before deciding)")
+def get_leave(request_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    req = db.get(LeaveRequest, request_id)
+    if not req: raise HTTPException(404, "Leave request not found")
+    if account.role == "teacher":
+        if req.applicant_role != "student" or not is_class_teacher_of(db, teacher_profile(db, account), db.get(AcademicClass, req.class_id)):
+            raise HTTPException(403, "Only the class teacher can view this request")
+    year = current_academic_year(db); y1 = int(year[:4])
+    start, end = date(y1, 6, 1), date(y1 + 1, 5, 31)
+    others = (db.query(LeaveRequest).filter(LeaveRequest.applicant_id == req.applicant_id, LeaveRequest.id != req.id,
+                                            LeaveRequest.from_date >= start, LeaveRequest.from_date <= end)
+              .order_by(LeaveRequest.from_date.desc()).all())
+    student = db.get(Student, req.student_id) if req.student_id else None
+    return {**leave_out(db, req), "registration_no": student.registration_no if student else None,
+            "history": [{"id": o.id, "leave_type": o.leave_type, "from_date": o.from_date, "to_date": o.to_date, "days": o.days, "status": o.status, "reason": o.reason} for o in others],
+            "approved_days": sum(o.days for o in others if o.status == "approved")}
 
 
 class LeaveRemarkIn(BaseModel):
     remark: str = Field(min_length=2, max_length=1000)
 
 
+class LeaveVerifyIn(BaseModel):
+    remark: str = Field(default="", max_length=1000)  # the class teacher's note for the HM (optional)
+
+
 @router.post("/leave-requests/{request_id}/forward", summary="Class teacher forwards a student's leave to the HM with remarks")
-def forward_leave(request_id: int, data: LeaveRemarkIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
+def forward_leave(request_id: int, data: LeaveVerifyIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
     req = db.get(LeaveRequest, request_id)
     if not req or req.applicant_role != "student": raise HTTPException(404, "Student leave request not found")
     if not is_class_teacher_of(db, teacher_profile(db, account), db.get(AcademicClass, req.class_id)):
         raise HTTPException(403, "Only the class teacher may forward this request")
     if req.status != "pending": raise HTTPException(409, "Request has already been decided")
     if req.forward_state == "with_hm": raise HTTPException(409, "Already with the HM")
-    req.forward_state = "with_hm"; req.teacher_remark = data.remark.strip(); req.forwarded_at = datetime.utcnow()
+    req.forward_state = "with_hm"; req.teacher_remark = data.remark.strip() or None; req.forwarded_at = datetime.utcnow()
     req.hm_remark = None; req.hm_replied_at = None
     db.commit()
     student = db.get(Student, req.student_id)
-    notify(db, admins(db), "Student leave forwarded to you", f"{student.account.full_name} ({student.school_class.code}) · {account.full_name}: {req.teacher_remark}",
+    notify(db, admins(db), "Student leave to approve", f"{student.account.full_name} ({student.school_class.code}) · verified by {account.full_name}" + (f": {req.teacher_remark}" if req.teacher_remark else ""),
            "/admin/leave-requests", f"leave-{req.id}")
     return leave_out(db, req)
 
@@ -1323,6 +1363,20 @@ def class_leave_days(class_code: str, month: str = Query(..., pattern=r"^\d{4}-(
             LeaveRequest.from_date <= end, LeaveRequest.to_date >= start).all():
         totals[req.student_id] += leave_days_by_month(req.from_date, req.to_date).get(month, 0)
     return {"class_code": cls.code, "month": month, "leave_days": totals}
+
+
+@router.get("/certificates/requests/{request_id}/preview", summary="View the certificate before verifying / approving (marked PREVIEW, no HM signature)")
+def preview_certificate(request_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    req=db.get(CertificateRequest,request_id)
+    if not req: raise HTTPException(404,"Certificate request not found")
+    student=db.get(Student,req.student_id)
+    if account.role=="teacher" and not is_class_teacher_of(db,teacher_profile(db,account),student.school_class):
+        raise HTTPException(403,"Only the class teacher can view this request")
+    from app.services.certificate_pdf import bonafide_pdf, general_certificate_pdf
+    issued=datetime.utcnow()+timedelta(hours=5,minutes=30)
+    if req.certificate_type=="bonafide": output=bonafide_pdf(student,issued,None,preview=True)
+    else: output=general_certificate_pdf(student,req.certificate_type,issued,None,preview=True)
+    return StreamingResponse(output,media_type="application/pdf",headers={"Content-Disposition":f'inline; filename="preview-{request_id}.pdf"'})
 
 
 @router.get("/certificates/requests/{request_id}/download")

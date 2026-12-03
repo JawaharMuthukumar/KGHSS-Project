@@ -4,7 +4,7 @@ import LeaveReviewPanel from "../../components/leave/LeaveReviewPanel";
 import ForwardedLeavePanel from "../../components/leave/ForwardedLeavePanel";
 
 const tabs = [
-  { id: "students", label: "Student Leave (forwarded)" },
+  { id: "students", label: "Student Leave (to approve)" },
   { id: "teachers", label: "Teacher Leave" },
 ];
 
@@ -14,7 +14,7 @@ export default function AdminLeaveRequests() {
     <div>
       <PortalPageHeader
         title="Leave Requests"
-        description="Reply to student leave the class teachers forwarded to you, and approve or reject teacher leave."
+        description="Approve student leave verified by the class teachers, and teacher leave."
       />
       <div className="flex gap-1 mb-5 border-b border-navy/8">
         {tabs.map((t) => (

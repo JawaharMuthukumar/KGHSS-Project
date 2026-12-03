@@ -5,7 +5,7 @@ export default function AdminCertificates() {
     <CertificateRequestsPanel
       showClassTeacher
       canPrint
-      description="Requests approved by class teachers come here to print. Printing tells the student to collect the certificate from your office."
+      description="Class teachers verify the requests; you approve them. View the application and preview the certificate, then Approve &amp; print — the student is told to collect it from your office."
     />
   );
 }

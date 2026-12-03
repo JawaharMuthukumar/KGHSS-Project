@@ -13,7 +13,7 @@ export default function ClassTimetable() {
         <EmptyState
           icon="CalendarRange"
           title="You are not a Class Teacher"
-          description="Only the assigned Class Teacher can edit a class timetable."
+          description="The class timetable is shown to the Class Teacher. See My Timetable for your own periods."
         />
       </div>
     );
@@ -22,7 +22,7 @@ export default function ClassTimetable() {
   return (
     <div>
       <PortalPageHeader title="Class Timetable" description={classCode ? `Class ${classCode}` : undefined} />
-      {classCode && <ClassTimetableEditor key={classCode} classCode={classCode} />}
+      {classCode && <ClassTimetableEditor key={classCode} classCode={classCode} readOnly />}
     </div>
   );
 }

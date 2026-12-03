@@ -116,7 +116,17 @@ def _draw_para(pdf: canvas.Canvas, text: str, y_top: float, style: ParagraphStyl
     return y_top - h
 
 
-def bonafide_pdf(student: Student, issued: datetime | None, hm_signature: str | None = None) -> BytesIO:
+def _preview_mark(pdf: canvas.Canvas) -> None:
+    """A light diagonal "PREVIEW" across the page: what the class teacher / HM sees before it is approved and printed."""
+    pdf.saveState()
+    pdf.setFillColor(HexColor("#C0392B")); pdf.setFillAlpha(0.12)
+    pdf.setFont("Helvetica-Bold", 110)
+    pdf.translate(PAGE_W / 2, PAGE_H / 2); pdf.rotate(35)
+    pdf.drawCentredString(0, -30, "PREVIEW")
+    pdf.restoreState()
+
+
+def bonafide_pdf(student: Student, issued: datetime | None, hm_signature: str | None = None, preview: bool = False) -> BytesIO:
     cls = student.school_class
     output = BytesIO(); pdf = canvas.Canvas(output, pagesize=A4)
     pdf.setTitle("School Bonafide Certificate")
@@ -142,11 +152,12 @@ def bonafide_pdf(student: Student, issued: datetime | None, hm_signature: str | 
         _draw_para(pdf, address, y - 64, _body_style(leading=22, alignment=0, rightIndent=180))
 
     _signature(pdf, issued, hm_signature=hm_signature)
+    if preview: _preview_mark(pdf)
     pdf.save(); output.seek(0)
     return output
 
 
-def general_certificate_pdf(student: Student, certificate_type: str, issued: datetime | None, hm_signature: str | None = None) -> BytesIO:
+def general_certificate_pdf(student: Student, certificate_type: str, issued: datetime | None, hm_signature: str | None = None, preview: bool = False) -> BytesIO:
     """Attendance / conduct certificates: same letterhead, short statement."""
     cls = student.school_class
     output = BytesIO(); pdf = canvas.Canvas(output, pagesize=A4)
@@ -158,5 +169,6 @@ def general_certificate_pdf(student: Student, certificate_type: str, issued: dat
             f"in the academic year {escape(cls.academic_year)} in our institution. This certificate is issued on request.")
     _draw_para(pdf, text, PAGE_H - 255, _body_style(firstLineIndent=85))
     _signature(pdf, issued, hm_signature=hm_signature)
+    if preview: _preview_mark(pdf)
     pdf.save(); output.seek(0)
     return output

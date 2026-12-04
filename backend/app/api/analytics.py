@@ -284,14 +284,17 @@ def _subject_tip(subject: str, pct: float, change: float | None) -> str:
 
 @router.get("/my-progress", summary="A student's own results across the year's exams, with per-subject improvement, tips and targets")
 def my_progress(db: Session = Depends(get_db), account: Account = Depends(require_roles("student"))):
-    return student_progress(db, student_profile(db, account))
+    return student_progress(db, student_profile(db, account), published_only=True)
 
 
-def student_progress(db: Session, student: Student) -> dict:
-    """One student's exams this year (with class average and class rank), per-subject change, tips and targets."""
+def student_progress(db: Session, student: Student, published_only: bool = False) -> dict:
+    """One student's exams this year (with class average and class rank), per-subject change, tips and targets.
+    `published_only` (the student's own view): only exams the class teacher has published."""
     cls = student.school_class; year = cls.academic_year
     order = terms_for_grade(cls.grade)
-    term_of = dict(db.query(Assessment.id, Assessment.term).filter(Assessment.class_id == cls.id, Assessment.academic_year == year).all())
+    exam_q = db.query(Assessment.id, Assessment.term).filter(Assessment.class_id == cls.id, Assessment.academic_year == year)
+    if published_only: exam_q = exam_q.filter(Assessment.published_at.isnot(None))
+    term_of = dict(exam_q.all())
     marks = db.query(Mark).filter(Mark.assessment_id.in_(term_of.keys())).all() if term_of else []
 
     # Class averages (per exam overall, and per exam + subject), from every classmate's written marks

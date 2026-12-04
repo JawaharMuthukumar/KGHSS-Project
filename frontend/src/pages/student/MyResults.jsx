@@ -67,7 +67,7 @@ export default function MyResults() {
       {!results && !error && <ContentSkeleton rows={4} />}
 
       {results && results.results.length === 0 && (
-        <Card className="p-8 text-center text-navy/50">No marks recorded yet.</Card>
+        <Card className="p-8 text-center text-navy/50">No results published yet. Your class teacher will publish each exam's results here.</Card>
       )}
 
       {results && results.results.length > 0 && (

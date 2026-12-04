@@ -15,6 +15,7 @@ from app.core.dependencies import require_roles
 from app.models.entities import Account, AccountSignature, Assessment, Teacher, TeacherSignature
 from app.services.mark_scheme import terms_for_grade
 from app.services.permissions import can_access_class, is_class_teacher_of, teacher_profile
+from app.services.push import notify, students_of
 from app.services.signoff import marks_fingerprint, signoff_state
 
 router = APIRouter(tags=["Signatures"])
@@ -126,3 +127,47 @@ def unsign_exam(class_code: str, term: str, db: Session = Depends(get_db), accou
         assessment.signed_by = None; assessment.signed_at = None; assessment.signed_fingerprint = None
         db.commit()
     return _signoff_out(db, term, assessment)
+
+
+# ---- Publishing an exam's results to students (staff see marks as soon as they are saved) ----
+
+def _publish_out(db: Session, term: str, assessment) -> dict:
+    publisher = db.get(Teacher, assessment.published_by) if assessment and assessment.published_by else None
+    return {"term": term, "has_marks": bool(assessment and marks_fingerprint(db, assessment)),
+            "published_at": assessment.published_at if assessment else None,
+            "published_by_name": publisher.account.full_name if publisher else None}
+
+
+@router.get("/classes/{class_code}/exams/{term}/publish", summary="Whether students can see this exam's results")
+def publish_state(class_code: str, term: str, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    cls = get_class(db, class_code)
+    if not can_access_class(db, account, cls, allow_subject=False): raise HTTPException(403, "Only the class teacher can see this")
+    return _publish_out(db, term, term_assessment(db, cls, term))
+
+
+def _own_class_exam(db: Session, account: Account, class_code: str, term: str):
+    cls = get_class(db, class_code)
+    teacher = teacher_profile(db, account)
+    if not is_class_teacher_of(db, teacher, cls): raise HTTPException(403, "Only the class teacher can publish this class's results")
+    if term not in terms_for_grade(cls.grade): raise HTTPException(422, f"'{term}' is not an exam for class {cls.code}")
+    return cls, teacher, term_assessment(db, cls, term)
+
+
+@router.post("/classes/{class_code}/exams/{term}/publish", summary="Class teacher shows this exam's results to the class's students")
+def publish_exam(class_code: str, term: str, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
+    cls, teacher, assessment = _own_class_exam(db, account, class_code, term)
+    if not assessment or not marks_fingerprint(db, assessment): raise HTTPException(409, f"No marks entered for {term} yet")
+    if not assessment.published_at:
+        assessment.published_at = datetime.utcnow(); assessment.published_by = teacher.id
+        db.commit()
+        notify(db, students_of(db, cls.id), "Results published", f"Your {term} results are now available.", "/student/results", f"results-{cls.id}-{term}")
+    return _publish_out(db, term, assessment)
+
+
+@router.delete("/classes/{class_code}/exams/{term}/publish", summary="Class teacher hides this exam's results from students again")
+def unpublish_exam(class_code: str, term: str, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
+    _, _, assessment = _own_class_exam(db, account, class_code, term)
+    if assessment and assessment.published_at:
+        assessment.published_at = None; assessment.published_by = None
+        db.commit()
+    return _publish_out(db, term, assessment)

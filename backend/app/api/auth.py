@@ -47,7 +47,12 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
         # Students may also sign in with their admission number, which is shorter than the register number.
         student = db.query(Student).filter(func.lower(Student.admission_no) == login_id.lower()).first()
         account = student.account if student else None
-    if not account or not account.is_active or not verify_password(data.password, account.password_hash):
+    if not account or not verify_password(data.password, account.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    if not account.is_active:
+        # Only after the right password, so the message never tells strangers which logins exist.
+        from app.api.student_blocks import BLOCKED_LOGIN_MESSAGE, is_login_blocked
+        if is_login_blocked(db, account): raise HTTPException(status_code=403, detail=BLOCKED_LOGIN_MESSAGE)
         raise HTTPException(status_code=401, detail="Invalid username or password")
     # Each login page is for its own role only (admin page: HM, teacher page: teachers, student page: students).
     if data.role and account.role != data.role:

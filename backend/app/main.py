@@ -17,6 +17,7 @@ from app.api.push import router as push_router
 from app.api.ceo_forms import router as ceo_forms_router
 from app.api.committees import router as committees_router
 from app.api.academic_year import router as academic_year_router
+from app.api.student_blocks import router as student_blocks_router
 from app.api.promotions import router as promotions_router
 from app.api.school import router as school_router
 from app.core.config import settings
@@ -59,6 +60,7 @@ app.include_router(push_router, prefix=settings.api_v1_prefix)
 app.include_router(ceo_forms_router, prefix=settings.api_v1_prefix)
 app.include_router(committees_router, prefix=settings.api_v1_prefix)
 app.include_router(academic_year_router, prefix=settings.api_v1_prefix)
+app.include_router(student_blocks_router, prefix=settings.api_v1_prefix)
 app.mount("/uploads", StaticFiles(directory="uploads", check_dir=False), name="uploads")
 
 
@@ -78,6 +80,8 @@ def initialize_schema_and_reference_classes():
         ("assessments", "signed_by", "INTEGER"),
         ("assessments", "signed_at", "TIMESTAMP"),
         ("assessments", "signed_fingerprint", "VARCHAR(64)"),
+        ("assessments", "published_at", "TIMESTAMP"),
+        ("assessments", "published_by", "INTEGER"),
         ("page_posts", "class_label", "VARCHAR(20)"),
         ("page_posts", "total_marks", "INTEGER"),
         ("page_post_images", "student_name", "VARCHAR(120)"),

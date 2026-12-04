@@ -22,10 +22,11 @@ from app.services.mark_scheme import PUBLIC_EXAMS, class_scheme, mark_passed, su
 from app.services.timetable import merge_combined
 from app.services.storage import storage_enabled, upload_image
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
+from app.api.student_blocks import REASONS as BLOCK_REASONS, block_brief, log_block, open_block, open_blocks_by_student, remove_student
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
     Notice, CertificateRequest, LeaveRequest, ComplaintThread, ComplaintMessage, SchoolEvent, GalleryItem, ContactMessage,
-    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal)
+    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal, StudentBlock)
 from app.schemas.common import (ClassIn, ClassTeacherIn, SubjectTeacherIn, TeacherCreate, TeacherUpdate,
     StudentCreate, StudentUpdate, StudentSelfUpdate, MarksIn, AttendanceIn, TimetableIn, NoticeIn, NoticeUpdate, CertificateIn, DecisionIn,
     LeaveRequestIn, ComplaintMessageIn, EventIn, EventUpdate, GalleryIn, PublicContactIn)
@@ -262,7 +263,10 @@ def list_students(class_code: str | None = None, db: Session = Depends(get_db), 
         cls = assigned_class(db, teacher_profile(db, account))
         if not cls: return []
         query = query.filter_by(class_id=cls.id)
-    return [{"id": s.id, "registration_no": s.registration_no, "admission_no": s.admission_no, "full_name": s.account.full_name, "class_code": s.school_class.code, "gender": s.gender, "guardian_phone": s.guardian_phone, "father_name": s.father_name, "parent_phone": s.father_phone or s.mother_phone or s.guardian_phone} for s in query.order_by(Student.id).all()]
+    students = query.order_by(Student.id).all()
+    blocks = open_blocks_by_student(db, (s.id for s in students))
+    return [{"id": s.id, "registration_no": s.registration_no, "admission_no": s.admission_no, "full_name": s.account.full_name, "class_code": s.school_class.code, "gender": s.gender, "guardian_phone": s.guardian_phone, "father_name": s.father_name, "parent_phone": s.father_phone or s.mother_phone or s.guardian_phone,
+             "block": block_brief(blocks.get(s.id))} for s in students]
 
 
 @router.post("/students", status_code=201)
@@ -289,7 +293,7 @@ def get_student(student_id: int, db: Session = Depends(get_db), account: Account
     if not student: raise HTTPException(404, "Student not found")
     if account.role == "student" and student.account_id != account.id: raise HTTPException(403, "Student record access denied")
     if account.role == "teacher" and not can_access_class(db, account, student.school_class): raise HTTPException(403, "Class access denied")
-    return student_detail(student)
+    return {**student_detail(student), "block": block_brief(open_block(db, student.id)) if account.role != "student" else None}
 
 
 @router.patch("/students/{student_id}", summary="Edit a student's profile (admin or class teacher)")
@@ -311,14 +315,20 @@ def update_student(student_id: int, data: StudentUpdate, db: Session = Depends(g
     return student_detail(student)
 
 
-@router.delete("/students/{student_id}", status_code=204, response_class=Response, summary="Delete a student and their records (admin or class teacher)")
-def delete_student(student_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+@router.delete("/students/{student_id}", status_code=204, response_class=Response, summary="Delete a student and their records (HM only)")
+def delete_student(student_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin"))):
+    """Class teachers block instead (see student_blocks.py); the delete is logged with who did it and when."""
     student = db.get(Student, student_id)
     if not student: raise HTTPException(404, "Student not found")
-    if account.role == "teacher" and not is_class_teacher_of(db, teacher_profile(db, account), student.school_class): raise HTTPException(403, "Only the class teacher can delete this student")
-    # Marks, attendance, certificate/leave requests and complaints go with it via ON DELETE CASCADE.
-    login = student.account
-    db.delete(student); db.flush(); db.delete(login); db.commit()
+    block = open_block(db, student.id)
+    if block:
+        block.status = "deleted"; block.student_id = None
+        block.decided_by, block.decided_by_name, block.decided_at = account.id, account.full_name, datetime.utcnow()
+    else:
+        log = log_block(student, account, "hm_delete", None, "deleted")
+        log.student_id = None; log.decided_by, log.decided_by_name, log.decided_at = account.id, account.full_name, datetime.utcnow()
+        db.add(log)
+    remove_student(db, student); db.commit()
     return Response(status_code=204)
 
 
@@ -399,6 +409,7 @@ def student_results(student_id: int, term: str | None = None, db: Session = Depe
     if account.role == "student" and student.account_id != account.id: raise HTTPException(403, "Result access denied")
     if account.role == "teacher" and not can_access_class(db, account, student.school_class): raise HTTPException(403, "Class access denied")
     q = db.query(Mark, Assessment).join(Assessment).filter(Mark.student_id == student.id)
+    if account.role == "student": q = q.filter(Assessment.published_at.isnot(None))  # only exams the class teacher published
     if term: q = q.filter(Assessment.term == term)
     rows = [{"term": a.term, "academic_year": a.academic_year, "subject": m.subject, "score": m.score, "max": m.maximum_score, "absent": m.absent, "components": m.components or {}} for m, a in q.order_by(Assessment.created_at, Mark.subject).all()]
     total = sum(row["score"] for row in rows); max_total = sum(row["max"] for row in rows)
@@ -669,7 +680,16 @@ def student_report_card(student_id: int, db: Session = Depends(get_db), account:
     if account.role == "teacher" and not can_access_class(db, account, student.school_class): raise HTTPException(403, "Class access denied")
     # Staff printing a single card see the class teacher's signature; the student portal never gets it
     data = build_report_cards(db, student.school_class, only_student_id=student.id, with_signatures=account.role != "student")
-    return {**{k: v for k, v in data.items() if k != "cards"}, "card": data["cards"][0]}
+    card = data["cards"][0]
+    if account.role == "student":
+        # Exams the class teacher hasn't published yet show as empty rows on the student's own card.
+        cls = student.school_class
+        published = {t for (t,) in db.query(Assessment.term).filter(Assessment.class_id == cls.id, Assessment.academic_year == cls.academic_year, Assessment.published_at.isnot(None))}
+        card = {**card, "rows": [r if r["term"] in published else
+                                 {"term": r["term"], "scores": [None] * len(r["scores"]), "total": None, "remark": None, "rank": None,
+                                  "class_top": None, "attendance": None, "subject_max": r["subject_max"], "pass_mark": r["pass_mark"]}
+                                 for r in card["rows"]]}
+    return {**{k: v for k, v in data.items() if k != "cards"}, "card": card}
 
 
 @router.get("/reports/results")
@@ -1005,6 +1025,16 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
                           "to": "/teacher/notes-of-lessons", "created_at": p.decided_at})
     else:
         plans = plans.filter(LessonPlan.id < 0)
+    # Blocked students: the HM is told about class teachers' blocks waiting for a decision.
+    blocks = db.query(StudentBlock)
+    if account.role == "admin":
+        for b in blocks.filter(StudentBlock.status == "pending").order_by(StudentBlock.id.desc()).limit(10).all():
+            items.append({"key": f"block-{b.id}", "kind": "block", "title": "Student blocked — your decision",
+                          "detail": f"{b.student_name} · {b.class_code} · {BLOCK_REASONS.get(b.reason, b.reason)}", "to": "/admin/blocked-students", "created_at": b.created_at})
+    elif account.role == "teacher":
+        blocks = blocks.filter(StudentBlock.class_code.in_([c.code for c in assigned_classes(db, teacher_profile(db, account))] or ["-"]))
+    else:
+        blocks = blocks.filter(StudentBlock.id < 0)
     # Homework: students are told about homework given in the last two days (cleared once they open My Homework).
     homework = db.query(Homework)
     if account.role == "student":
@@ -1042,7 +1072,7 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
     items.sort(key=lambda i: i["created_at"] or datetime.min, reverse=True)
 
     counts = {"certificates": sum(1 for i in items if i["kind"] == "certificate" and not i.get("silent_badge")), "leave": sum(1 for i in items if i["kind"] == "leave" and not i.get("silent_badge")),
-              "notes": sum(1 for i in items if i["kind"] == "notes")}
+              "notes": sum(1 for i in items if i["kind"] == "notes"), "blocks": sum(1 for i in items if i["kind"] == "block")}
     cache: dict = {}
     recent_notices = [{"id": n.id, "title": n.title, "author_teacher_id": notice_author(db, n, cache)["author_teacher_id"]} for n in notices.order_by(Notice.id.desc()).limit(30).all()]
     # Students: the self-editable profile fields still blank (the portal nags until they are filled in).
@@ -1054,6 +1084,7 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
     return {"counts": counts, "items": items, "notices": recent_notices, "profile_missing": profile_missing,
             "versions": {"certificates": version(certs, CertificateRequest, extra=[CertificateRequest.downloaded_at]), "leave": version(leaves, LeaveRequest, extra=[LeaveRequest.forwarded_at, LeaveRequest.hm_replied_at]), "notices": version(notices, Notice, decided=False),
                          "notes": version(plans, LessonPlan, extra=[LessonPlan.uploaded_at]),
+                         "blocks": version(blocks, StudentBlock),
                          "homework": version(homework, Homework, decided=False, extra=[Homework.updated_at])}}
 
 

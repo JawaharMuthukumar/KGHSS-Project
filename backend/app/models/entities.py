@@ -195,8 +195,8 @@ class Student(Base):
     guardian_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     photo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    # "active", or "left" (TC) / "passed_out" (12th) after a new academic year starts; those keep
-    # their records but drop out of class lists and lose their login.
+    # "active", or "left" (TC) / "passed_out" (12th) after a new academic year starts, or "blocked" once the HM
+    # keeps a class teacher's block; those keep their records but drop out of class lists and lose their login.
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)
     account: Mapped[Account] = relationship()
     school_class: Mapped[AcademicClass] = relationship()
@@ -240,6 +240,9 @@ class Assessment(Base):
     signed_by: Mapped[int | None] = mapped_column(ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True)
     signed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     signed_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Students see this exam's marks only after the class teacher publishes it (staff always see them).
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    published_by: Mapped[int | None] = mapped_column(ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -378,6 +381,32 @@ class LeaveRequest(Base):
     forwarded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     hm_remark: Mapped[str | None] = mapped_column(Text, nullable=True)
     hm_replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class StudentBlock(Base):
+    """A student's login being blocked, and the log of who blocked / unblocked / deleted whom.
+
+    The class teacher blocks (TC, long absent, …) → the login is locked at once and the HM decides:
+    keep blocked (student leaves the class lists, records kept), unblock, or delete. The teacher may cancel
+    while it is still pending. HM deletes made straight from a student's page are logged here too
+    (status "deleted"). Name/number/class are copied so the row still reads after the student is deleted."""
+    __tablename__ = "student_blocks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id", ondelete="SET NULL"), nullable=True, index=True)
+    student_name: Mapped[str] = mapped_column(String(160))
+    registration_no: Mapped[str] = mapped_column(String(50))
+    class_code: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(20))  # tc / long_absent / other / hm_delete
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # pending (with the HM) / kept / unblocked / cancelled (by the teacher) / deleted
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True)
+    requested_by_name: Mapped[str] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True)
+    decided_by_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ComplaintThread(Base):

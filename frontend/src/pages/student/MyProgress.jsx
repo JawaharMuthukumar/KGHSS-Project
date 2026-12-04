@@ -17,7 +17,7 @@ export default function MyProgress() {
     return (
       <div>
         {header}
-        <EmptyState icon="TrendingUp" title="No exam marks yet" description="Once your teachers enter marks, your progress, comparisons and tips will appear here." />
+        <EmptyState icon="TrendingUp" title="No results published yet" description="Once your class teacher publishes an exam's results, your progress, comparisons and tips will appear here." />
       </div>
     );
   }

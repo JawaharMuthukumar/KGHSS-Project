@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import Banner from "./Banner";
-import Icon from "../ui/Icon";
 import FormField, { inputClass } from "./FormField";
 import { api, ApiError } from "../../lib/apiClient";
 import { formatDate } from "../../utils/formatDate";
@@ -30,7 +29,8 @@ const mediumLabels = { TM: "Tamil", EM: "English" };
 const bloodGroupOptions = (current) => (current && !BLOOD_GROUPS.includes(current) ? [current, ...BLOOD_GROUPS] : BLOOD_GROUPS);
 const mobileProps = mobileInputProps;
 
-export default function StudentProfilePanel({ studentId, editable = false, onSaved, onDelete }) {
+/** `footer(profile)` renders extra actions under the profile (e.g. the class teacher's Block button). */
+export default function StudentProfilePanel({ studentId, editable = false, onSaved, footer }) {
   const [tab, setTab] = useState("profile");
   const [profile, setProfile] = useState(null);
   const [results, setResults] = useState(null);
@@ -38,7 +38,6 @@ export default function StudentProfilePanel({ studentId, editable = false, onSav
   const [form, setForm] = useState(null);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setProfile(null);
@@ -132,24 +131,7 @@ export default function StudentProfilePanel({ studentId, editable = false, onSav
             {!profile.father_phone && !profile.mother_phone && <Field label="Guardian Phone" value={profile.guardian_phone} />}
             <Field label="Address" value={profile.address} full />
           </div>
-          {editable && onDelete && (
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={async () => {
-                setDeleting(true);
-                try {
-                  await onDelete(profile);
-                } finally {
-                  setDeleting(false);
-                }
-              }}
-              className="mt-6 w-full flex items-center justify-center gap-1.5 border border-red-200 text-red-600 font-semibold text-sm py-3 rounded-full hover:bg-red-50 transition-colors disabled:opacity-60"
-            >
-              <Icon name="Trash2" size={15} />
-              {deleting ? "Deleting…" : "Delete Student"}
-            </button>
-          )}
+          {footer && <div className="mt-6">{footer(profile)}</div>}
         </div>
       )}
 

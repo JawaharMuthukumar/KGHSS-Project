@@ -12,6 +12,7 @@ export const portalNav = {
       ],
     },
     { to: "/admin/students", label: "Students", icon: "GraduationCap" },
+    { to: "/admin/blocked-students", label: "Blocked Students", icon: "Lock", badge: "blocks" },
     { to: "/admin/timetables", label: "Timetables", icon: "CalendarRange" },
     { to: "/admin/reports", label: "Results & Reports", icon: "BarChart3" },
     { to: "/admin/ceo-forms", label: "CEO Form Submit", icon: "FileText" },

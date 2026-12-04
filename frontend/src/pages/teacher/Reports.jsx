@@ -8,6 +8,7 @@ import ClassScorecard from "../../components/reports/ClassScorecard";
 import HmClassReport from "../../components/reports/HmClassReport";
 import MyClassReport from "../../components/reports/MyClassReport";
 import ClassReportCards from "../../components/reports/ClassReportCards";
+import ResultPublish from "../../components/reports/ResultPublish";
 import { useApiResource } from "../../hooks/useApiResource";
 import { useMyTeacherProfile } from "../../hooks/useMyTeacherProfile";
 import { termsForGrade } from "../../constants/academic";
@@ -57,6 +58,7 @@ export default function Reports() {
                 <option key={t}>{t}</option>
               ))}
             </select>
+            {term && <ResultPublish classCode={classCode} term={term} />}
           </Card>
 
           <div className="flex gap-1 mb-5 border-b border-navy/8">

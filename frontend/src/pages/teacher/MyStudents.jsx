@@ -13,6 +13,8 @@ import { TableSkeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import DownloadButton from "../../components/ui/DownloadButton";
 import { api, ApiError } from "../../lib/apiClient";
+import BlockStudentDialog from "../../components/students/BlockStudentDialog";
+import { BLOCK_STATUS } from "../../constants/studentBlocks";
 
 export default function MyStudents() {
   const { classCode, loading: loadingProfile } = useMyTeacherProfile();
@@ -23,6 +25,7 @@ export default function MyStudents() {
     query: { class_code: classCode },
     enabled: Boolean(classCode),
     deps: [classCode],
+    live: "blocks",
   });
 
   const filtered = useMemo(() => {
@@ -32,16 +35,57 @@ export default function MyStudents() {
     return list.filter((s) => s.full_name.toLowerCase().includes(q) || s.registration_no.toLowerCase().includes(q));
   }, [students, search]);
 
-  const handleDelete = async (student) => {
-    if (!window.confirm(`Delete ${student.full_name}? Their marks, attendance and requests will also be removed. This cannot be undone.`)) return;
+  const [blocking, setBlocking] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const blockOf = (id) => (students || []).find((s) => s.id === id)?.block;
+
+  // Teachers can't delete students: they block the login and the HM decides (keep blocked / unblock / delete).
+  const cancelBlock = async (student, block) => {
+    setCancelling(true);
     try {
-      await api.delete(`/students/${student.id}`);
-      setActiveStudent(null);
+      await api.post(`/student-blocks/${block.id}/cancel`);
       await reload();
-      toast.success(`${student.full_name} deleted successfully`);
+      toast.success(`${student.full_name} can log in again`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not delete this student.");
+      toast.error(err instanceof ApiError ? err.message : "Could not cancel the block.");
+    } finally {
+      setCancelling(false);
     }
+  };
+
+  const blockFooter = (profile) => {
+    const block = blockOf(profile.id);
+    if (!block) {
+      return (
+        <button
+          type="button"
+          onClick={() => setBlocking(profile)}
+          className="w-full flex items-center justify-center gap-1.5 border border-red-200 text-red-600 font-semibold text-sm py-3 rounded-full hover:bg-red-50 transition-colors"
+        >
+          <Icon name="Lock" size={15} />
+          Block Student (TC / long absent)
+        </button>
+      );
+    }
+    return (
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+        <p className="font-semibold text-amber-900">{BLOCK_STATUS[block.status]?.label}</p>
+        <p className="text-amber-900/80 mt-1">
+          {block.reason_label}
+          {block.note ? ` · ${block.note}` : ""} · by {block.requested_by_name}
+        </p>
+        {block.status === "pending" && (
+          <button
+            type="button"
+            disabled={cancelling}
+            onClick={() => cancelBlock(profile, block)}
+            className="mt-3 w-full border border-navy/15 bg-white text-navy font-semibold text-sm py-2.5 rounded-full hover:border-gold disabled:opacity-60"
+          >
+            {cancelling ? "Please wait…" : "Cancel block (let the student log in)"}
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -110,6 +154,11 @@ export default function MyStudents() {
                           {s.full_name.slice(0, 1)}
                         </span>
                         <span className="font-medium text-navy">{s.full_name}</span>
+                        {s.block && (
+                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${BLOCK_STATUS[s.block.status]?.tone || ""}`}>
+                            {BLOCK_STATUS[s.block.status]?.label || "Blocked"}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td data-label="Register No" className="px-4 py-3 text-navy/70">{s.registration_no}</td>
@@ -128,8 +177,16 @@ export default function MyStudents() {
       )}
 
       <Drawer open={Boolean(activeStudent)} onClose={() => setActiveStudent(null)} title="Student Profile">
-        {activeStudent && <StudentProfilePanel studentId={activeStudent} editable onSaved={reload} onDelete={handleDelete} />}
+        {activeStudent && <StudentProfilePanel studentId={activeStudent} editable onSaved={reload} footer={blockFooter} />}
       </Drawer>
+      <BlockStudentDialog
+        student={blocking}
+        onClose={() => setBlocking(null)}
+        onDone={async () => {
+          setBlocking(null);
+          await reload();
+        }}
+      />
     </div>
   );
 }

@@ -1,5 +1,9 @@
 import { useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import ConfirmDialog from "../../components/portal/ConfirmDialog";
+import { inputClass } from "../../components/portal/FormField";
+import { useToast } from "../../components/ui/Toast";
+import { api, ApiError } from "../../lib/apiClient";
 import Card from "../../components/ui/Card";
 import Icon from "../../components/ui/Icon";
 import Banner from "../../components/portal/Banner";
@@ -36,6 +40,11 @@ export default function StudentOverview() {
   const { data, loading, error } = useApiResource(`/reports/student/${studentId}`, { deps: [studentId] });
   const { data: reportCard } = useApiResource(`/students/${studentId}/report-card`, { deps: [studentId] });
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busyDelete, setBusyDelete] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const navigate = useNavigate();
+  const toast = useToast();
   const page = useRef(null);
   const card = useRef(null);
 
@@ -47,6 +56,19 @@ export default function StudentOverview() {
   const latest = data.exams.filter((e) => e.percent != null).at(-1);
   const below = latest ? Object.values(latest.subjects).filter((s) => s.absent || s.passed === false || (s.passed == null && s.percent != null && s.percent < 35)) : [];
   const parentPhone = profile.father_phone || profile.mother_phone || profile.guardian_phone;
+
+  // Only the HM can delete; the server logs who deleted whom and when.
+  const deleteStudent = async () => {
+    setBusyDelete(true);
+    try {
+      await api.delete(`/students/${studentId}`);
+      toast.success(`${profile.full_name} deleted`);
+      navigate(`/admin/students?class=${encodeURIComponent(profile.class_code)}`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not delete this student.");
+      setBusyDelete(false);
+    }
+  };
 
   return (
     <div>
@@ -74,6 +96,14 @@ export default function StudentOverview() {
           </button>
           <button
             type="button"
+            onClick={() => setDeleting(true)}
+            className="flex items-center gap-1.5 text-sm font-semibold text-red-600 border border-red-200 rounded-full px-4 py-2 hover:bg-red-50"
+          >
+            <Icon name="Trash2" size={14} />
+            Delete student
+          </button>
+          <button
+            type="button"
             onClick={() => printElement(page.current, { orientation: "portrait", title: `${profile.full_name} - Full Report` })}
             className="flex items-center gap-1.5 text-sm font-semibold bg-gold text-navy-dark rounded-full px-4 py-2 hover:bg-gold-light"
           >
@@ -82,6 +112,14 @@ export default function StudentOverview() {
           </button>
         </div>
       </div>
+
+      {profile.block && (
+        <Banner tone="warning" className="mb-4 print:hidden">
+          Login blocked{profile.block.status === "pending" ? " by the class teacher — waiting for your decision" : ""} · {profile.block.reason_label}
+          {profile.block.note ? ` · ${profile.block.note}` : ""}.{" "}
+          <Link to="/admin/blocked-students" className="font-semibold underline">Open Blocked Students</Link>
+        </Banner>
+      )}
 
       <div ref={page} className="flex flex-col gap-5">
         <Card className="p-5">
@@ -155,6 +193,24 @@ export default function StudentOverview() {
       <Drawer open={editing} onClose={() => setEditing(false)} title="Edit Student Profile">
         {editing && <StudentProfilePanel studentId={Number(studentId)} editable onSaved={reloadProfile} />}
       </Drawer>
+
+      <ConfirmDialog
+        open={deleting}
+        danger
+        title={`Delete ${profile.full_name}?`}
+        message="The student, their login, marks, attendance and requests are removed for good. This cannot be undone. For TC or long absence, block the student instead."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        busy={busyDelete}
+        confirmDisabled={confirmText.trim().toUpperCase() !== "DELETE"}
+        onConfirm={deleteStudent}
+        onCancel={() => {
+          setDeleting(false);
+          setConfirmText("");
+        }}
+      >
+        <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="Type DELETE to confirm" className={inputClass} />
+      </ConfirmDialog>
     </div>
   );
 }

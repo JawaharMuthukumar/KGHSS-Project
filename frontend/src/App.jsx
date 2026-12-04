@@ -41,6 +41,7 @@ const AdminNotices = lazy(() => import("./pages/admin/Notices"));
 const AdminCertificates = lazy(() => import("./pages/admin/Certificates"));
 const AdminComplaints = lazy(() => import("./pages/admin/Complaints"));
 const AdminLeaveRequests = lazy(() => import("./pages/admin/LeaveRequests"));
+const AdminBlockedStudents = lazy(() => import("./pages/admin/BlockedStudents"));
 const AdminPromotions = lazy(() => import("./pages/admin/Promotions"));
 const TeacherDashboard = lazy(() => import("./pages/teacher/TeacherDashboard"));
 const MyStudents = lazy(() => import("./pages/teacher/MyStudents"));
@@ -121,6 +122,7 @@ export default function App() {
                   <Route path="subject-teachers" element={<AdminSubjectTeachers />} />
                   <Route path="students" element={<AdminStudents />} />
                   <Route path="students/:studentId" element={<AdminStudentOverview />} />
+                  <Route path="blocked-students" element={<AdminBlockedStudents />} />
                   <Route path="timetables" element={<AdminTimetables />} />
                   <Route path="reports" element={<AdminResultsReports />} />
                   <Route path="notes-of-lessons" element={<AdminNotesOfPresence />} />

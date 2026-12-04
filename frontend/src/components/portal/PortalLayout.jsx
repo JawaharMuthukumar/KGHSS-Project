@@ -108,7 +108,7 @@ function NavGroup({ item, counts, onNavigate }) {
   );
 }
 
-const kindIcons = { certificate: "FileCheck2", leave: "CalendarDays", notes: "BookOpen", homework: "ClipboardList" };
+const kindIcons = { certificate: "FileCheck2", leave: "CalendarDays", notes: "BookOpen", homework: "ClipboardList", block: "Lock" };
 
 /** Header bell: everything waiting on this user, plus unread notices. */
 function NotificationBell() {

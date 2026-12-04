@@ -11,6 +11,7 @@ import { enablePush, needsIosInstall, pushState, refreshPush } from "../../lib/p
 import InstallAppBanner from "./InstallAppBanner";
 import ChangePasswordDialog from "./ChangePasswordDialog";
 import ChangeStaffIdDialog from "./ChangeStaffIdDialog";
+import EmailDialog from "./EmailDialog";
 import SignatureDialog from "./SignatureDialog";
 import { AlertsProvider, useAlerts } from "../../context/AlertsContext";
 import { formatDate } from "../../utils/formatDate";
@@ -366,6 +367,10 @@ function PortalShell({ role }) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [staffIdOpen, setStaffIdOpen] = useState(false);
   const [signatureOpen, setSignatureOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const isStaff = role === "teacher" || role === "admin";
+  // HM / teachers must add an email (for "Forgot password?" codes). `null` = the server says none saved yet.
+  const emailMissing = isStaff && user?.email === null;
   const { data: academicYear, reload: reloadYear } = useApiResource("/academic-year");
   useEffect(() => {
     window.addEventListener("kghss:academic-year-changed", reloadYear);
@@ -531,6 +536,20 @@ function PortalShell({ role }) {
                     <Icon name="KeyRound" size={17} />
                     Change Password
                   </button>
+                  {isStaff && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setEmailOpen(true);
+                      }}
+                      className="flex items-center gap-3 w-full px-4 py-2.5 text-sm font-medium text-navy hover:bg-navy/5 transition-colors border-b border-navy/8"
+                    >
+                      <Icon name="Mail" size={17} />
+                      My Email
+                    </button>
+                  )}
                   {(role === "teacher" || role === "admin") && (
                     <button
                       type="button"
@@ -622,6 +641,7 @@ function PortalShell({ role }) {
         <MoreSheet role={role} user={user} counts={counts} onClose={() => setMoreOpen(false)} />
       )}
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+      {isStaff && <EmailDialog open={emailOpen || emailMissing} required={emailMissing} onClose={() => setEmailOpen(false)} />}
       {role === "admin" && <ChangeStaffIdDialog open={staffIdOpen} onClose={() => setStaffIdOpen(false)} />}
       {(role === "teacher" || role === "admin") && (
         <SignatureDialog

@@ -2,12 +2,13 @@ import { useState } from "react";
 import Icon from "../ui/Icon";
 import Banner from "./Banner";
 import FormField, { inputClass } from "./FormField";
+import OtpInput from "./OtpInput";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../ui/Toast";
 import { api, ApiError } from "../../lib/apiClient";
 
 /** Password box with a show/hide (eye) button. */
-function PasswordInput({ id, value, onChange, autoComplete }) {
+export function PasswordInput({ id, value, onChange, autoComplete }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -32,21 +33,43 @@ function PasswordInput({ id, value, onChange, autoComplete }) {
   );
 }
 
-/** Change your own password: current, new, confirm. Clears the "default password" reminder on success. */
+/**
+ * Change your own password: current, new, confirm. Clears the "default password" reminder on success.
+ * HM / teachers with a saved email can use a code mailed to them instead of the current password.
+ */
 export default function ChangePasswordDialog({ open, onClose }) {
   const { user, updateUser } = useAuth();
   const toast = useToast();
-  const [form, setForm] = useState({ current: "", next: "", confirm: "" });
+  const [form, setForm] = useState({ current: "", code: "", next: "", confirm: "" });
+  const [useCode, setUseCode] = useState(false);
+  const [sentTo, setSentTo] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   if (!open) return null;
 
+  const canUseCode = (user?.role === "teacher" || user?.role === "admin") && Boolean(user?.email);
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
   const close = () => {
-    setForm({ current: "", next: "", confirm: "" });
+    setForm({ current: "", code: "", next: "", confirm: "" });
+    setUseCode(false);
+    setSentTo("");
     setError("");
     onClose();
+  };
+
+  const sendCode = async () => {
+    setError("");
+    setSaving(true);
+    try {
+      const res = await api.post("/auth/forgot-password", { login: user.username, role: user.role });
+      setSentTo(res.sent_to);
+      setUseCode(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not send the code. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const submit = async (e) => {
@@ -56,6 +79,13 @@ export default function ChangePasswordDialog({ open, onClose }) {
     if (form.next !== form.confirm) return setError("The new passwords don't match.");
     setSaving(true);
     try {
+      if (useCode) {
+        await api.post("/auth/reset-password", { login: user.username, role: user.role, code: form.code, new_password: form.next });
+        updateUser({ ...user, password_is_default: false });
+        toast.success("Password changed. Use the new password next time you sign in.");
+        close();
+        return;
+      }
       const res = await api.post("/auth/change-password", { old_password: form.current, new_password: form.next });
       if (res?.user) updateUser({ ...user, ...res.user });
       toast.success("Password changed. Use the new password next time you sign in.");
@@ -84,9 +114,20 @@ export default function ChangePasswordDialog({ open, onClose }) {
           </button>
         </div>
 
-        <FormField label="Current password" htmlFor="pw-current" required>
-          <PasswordInput id="pw-current" value={form.current} onChange={set("current")} autoComplete="current-password" />
-        </FormField>
+        {useCode ? (
+          <FormField label="Code from email" htmlFor="pw-code" required hint={`Sent to ${sentTo}. Check your inbox (and Spam).`}>
+            <OtpInput id="pw-code" value={form.code} onChange={set("code")} />
+          </FormField>
+        ) : (
+          <FormField label="Current password" htmlFor="pw-current" required>
+            <PasswordInput id="pw-current" value={form.current} onChange={set("current")} autoComplete="current-password" />
+          </FormField>
+        )}
+        {canUseCode && (
+          <button type="button" onClick={sendCode} disabled={saving} className="-mt-2 self-start text-sm font-semibold text-gold-dark hover:underline disabled:opacity-50">
+            {useCode ? "Send a new code" : "Forgot current password? Get a code by email"}
+          </button>
+        )}
         <FormField label="New password" htmlFor="pw-new" required hint="At least 8 characters.">
           <PasswordInput id="pw-new" value={form.next} onChange={set("next")} autoComplete="new-password" />
         </FormField>

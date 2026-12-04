@@ -1,13 +1,22 @@
+import hashlib
+import hmac
+import secrets
+from datetime import datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import current_account, require_roles
 from app.core.security import create_access_token, hash_password, verify_password
-from app.models.entities import Account
+from app.models.entities import Account, EmailOtp
 from app.models.entities import Student
-from app.schemas.common import ChangePasswordIn, ChangeUsernameIn, LoginIn, TokenOut
+from app.schemas.common import (
+    ChangePasswordIn, ChangeUsernameIn, EmailCodeIn, EmailVerifyIn, ForgotPasswordIn, LoginIn, ResetPasswordIn, TokenOut,
+)
+from app.services.mailer import email_enabled, send_mail
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -54,7 +63,8 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
 
 def account_out(account: Account) -> dict:
     return {"id": account.id, "username": account.username, "role": account.role, "full_name": account.full_name,
-            "is_active": account.is_active, "password_is_default": bool(account.password_is_default)}
+            "is_active": account.is_active, "password_is_default": bool(account.password_is_default),
+            "email": account.email}
 
 
 @router.get("/me", summary="Get the signed-in account")
@@ -93,3 +103,122 @@ def change_password(data: ChangePasswordIn, db: Session = Depends(get_db), accou
     account.password_is_default = False
     db.commit()
     return {"changed": True, "user": account_out(account)}
+
+
+# ---- Email one-time codes: HM / teachers reset a forgotten password, and verify the email they add ----
+OTP_MINUTES = 10
+OTP_TRIES = 5
+OTP_RESEND_SECONDS = 60
+
+
+def _code_hash(account_id: int, code: str) -> str:
+    return hmac.new(settings.jwt_secret_key.encode(), f"{account_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def mask_email(email: str) -> str:
+    """jawahar200114@gmail.com -> ja***14@gmail.com, so the login page never shows the full address."""
+    name, _, domain = email.partition("@")
+    return f"{name[:2]}***{name[-2:] if len(name) > 4 else ''}@{domain}"
+
+
+def _send_code(db: Session, account: Account, purpose: str, email: str) -> None:
+    if not email_enabled():
+        raise HTTPException(status_code=503, detail="Email sending is not set up yet. Please contact the HM.")
+    now = datetime.utcnow()
+    last = (db.query(EmailOtp).filter_by(account_id=account.id, purpose=purpose)
+            .order_by(EmailOtp.created_at.desc()).first())
+    if last and not last.used_at and (now - last.created_at).total_seconds() < OTP_RESEND_SECONDS:
+        raise HTTPException(status_code=429, detail="A code was just sent. Please wait a minute before asking again.")
+    # Only the newest code works.
+    db.query(EmailOtp).filter_by(account_id=account.id, purpose=purpose, used_at=None).update({"used_at": now})
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.add(EmailOtp(account_id=account.id, purpose=purpose, email=email, code_hash=_code_hash(account.id, code),
+                    attempts=0, expires_at=now + timedelta(minutes=OTP_MINUTES), created_at=now))
+    db.commit()
+    what = "reset your portal password" if purpose == "reset" else "confirm this email for your portal account"
+    body = (f"Dear {account.full_name},\n\n"
+            f"Your code to {what} is: {code}\n\n"
+            f"It is valid for {OTP_MINUTES} minutes. Do not share it with anyone.\n"
+            f"If you did not ask for this, you can ignore this mail.\n\n"
+            f"GHSS Kangayampalayam school portal")
+    if not send_mail(email, f"{code} is your GHSS portal code", body):
+        raise HTTPException(status_code=502, detail="Could not send the email right now. Please try again in a few minutes.")
+
+
+def _check_code(db: Session, account: Account, purpose: str, code: str, email: str | None = None) -> EmailOtp:
+    """400 (never 401, so a signed-in user isn't logged out) for a missing, expired, used-up or wrong code."""
+    otp = (db.query(EmailOtp).filter_by(account_id=account.id, purpose=purpose, used_at=None)
+           .order_by(EmailOtp.created_at.desc()).first())
+    if not otp or (email and otp.email != email):
+        raise HTTPException(status_code=400, detail="No code was sent for this. Ask for a new code.")
+    if datetime.utcnow() > otp.expires_at:
+        raise HTTPException(status_code=400, detail="This code has expired. Ask for a new code.")
+    if otp.attempts >= OTP_TRIES:
+        raise HTTPException(status_code=400, detail="Too many wrong tries. Ask for a new code.")
+    if not hmac.compare_digest(otp.code_hash, _code_hash(account.id, code.strip())):
+        otp.attempts += 1
+        db.commit()
+        left = OTP_TRIES - otp.attempts
+        raise HTTPException(status_code=400, detail=f"Wrong code. {left} tr{'y' if left == 1 else 'ies'} left." if left else "Too many wrong tries. Ask for a new code.")
+    return otp
+
+
+def _staff_account(db: Session, login_id: str, role: str) -> Account:
+    """The HM / teacher a "Forgot password?" is for: Staff ID, or a teacher's name (same as sign-in)."""
+    login_id = login_id.strip()
+    account = db.query(Account).filter(func.lower(Account.username) == login_id.lower()).first()
+    if not account and role == "teacher":
+        named = teachers_named(db, login_id)
+        if len(named) > 1:
+            raise HTTPException(status_code=400, detail="More than one teacher has this name. Use your Staff ID instead.")
+        account = named[0] if named else None
+    if not account or not account.is_active or account.role != role:
+        who = "teacher with this name or Staff ID" if role == "teacher" else "admin account with this Staff ID"
+        raise HTTPException(status_code=404, detail=f"No {who}.")
+    return account
+
+
+@router.post("/forgot-password", summary="HM / teacher: email a code to reset a forgotten password")
+def forgot_password(data: ForgotPasswordIn, db: Session = Depends(get_db)):
+    account = _staff_account(db, data.login, data.role)
+    if not account.email:
+        help_ = "Please contact the HM." if data.role == "teacher" else "Please contact the portal support."
+        raise HTTPException(status_code=400, detail=f"No email is saved for this account. {help_}")
+    _send_code(db, account, "reset", account.email)
+    return {"sent_to": mask_email(account.email), "minutes": OTP_MINUTES}
+
+
+@router.post("/reset-password", summary="HM / teacher: set a new password with the emailed code")
+def reset_password(data: ResetPasswordIn, db: Session = Depends(get_db)):
+    account = _staff_account(db, data.login, data.role)
+    otp = _check_code(db, account, "reset", data.code)
+    otp.used_at = datetime.utcnow()
+    account.password_hash = hash_password(data.new_password)
+    account.password_is_default = False
+    db.commit()
+    return {"changed": True}
+
+
+def _clean_email(db: Session, account: Account, email: str) -> str:
+    email = email.strip().lower()
+    taken = db.query(Account).filter(func.lower(Account.email) == email, Account.id != account.id).first()
+    if taken:
+        raise HTTPException(status_code=409, detail="This email is already used by another account.")
+    return email
+
+
+@router.post("/email/send-code", summary="HM / teacher: email a code to confirm the email being added")
+def email_send_code(data: EmailCodeIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    email = _clean_email(db, account, data.email)
+    _send_code(db, account, "verify", email)
+    return {"sent_to": email, "minutes": OTP_MINUTES}
+
+
+@router.post("/email/verify", summary="HM / teacher: save the email after entering its code")
+def email_verify(data: EmailVerifyIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    email = _clean_email(db, account, data.email)
+    otp = _check_code(db, account, "verify", data.code, email=email)
+    otp.used_at = datetime.utcnow()
+    account.email = email
+    db.commit()
+    return {"saved": True, "user": account_out(account)}

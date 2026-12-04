@@ -16,7 +16,24 @@ class Account(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # True while the account still uses a password someone else set (default/temporary); the portal reminds them to change it.
     password_is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # HM / teachers: verified email that "Forgot password?" OTPs are sent to.
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class EmailOtp(Base):
+    """A one-time code mailed to an account: purpose "reset" (forgot password) or "verify" (adding an email).
+    Only a hash of the code is kept; each code expires, allows a few tries and works once."""
+    __tablename__ = "email_otps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(10))
+    email: Mapped[str] = mapped_column(String(254))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class AcademicClass(Base):

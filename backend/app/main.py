@@ -89,6 +89,7 @@ def initialize_schema_and_reference_classes():
         ("students", "status", "VARCHAR(20)"),
         ("classes", "intake_open", "BOOLEAN"),
         ("accounts", "password_is_default", "BOOLEAN"),
+        ("accounts", "email", "VARCHAR(254)"),
         ("lesson_plans", "batch", "VARCHAR(36)"),
         ("homework", "file_ids", "JSON"),
         ("notices", "recipient_id", "INTEGER"),

@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { afterLoginPath } from "../lib/loginRedirect";
 import { ApiError } from "../lib/apiClient";
 import StudentLogin from "./StudentLogin";
+import ForgotPasswordDialog from "../components/portal/ForgotPasswordDialog";
 
 const roleCopy = {
   admin: {
@@ -59,6 +60,7 @@ function PortalCard({ copy, role }) {
   const [form, setForm] = useState({ id: "", password: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
@@ -102,9 +104,14 @@ function PortalCard({ copy, role }) {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-white/70 mb-1.5" htmlFor="password">
-            Password
-          </label>
+          <div className="flex items-center justify-between gap-3 mb-1.5">
+            <label className="block text-xs font-semibold text-white/70" htmlFor="password">
+              Password
+            </label>
+            <button type="button" onClick={() => setForgotOpen(true)} className="text-xs font-semibold text-gold hover:underline">
+              Forgot password?
+            </button>
+          </div>
           <div className="relative">
             <input
               id="password"
@@ -153,6 +160,15 @@ function PortalCard({ copy, role }) {
           </p>
         )}
       </form>
+      {forgotOpen && (
+        <ForgotPasswordDialog
+          open
+          role={role}
+          idLabel={copy.idLabel}
+          initialLogin={form.id.trim()}
+          onClose={() => setForgotOpen(false)}
+        />
+      )}
     </div>
   );
 }

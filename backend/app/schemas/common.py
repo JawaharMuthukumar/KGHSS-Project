@@ -229,6 +229,28 @@ class ChangePasswordIn(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+OTP_PATTERN = r"^\s*\d{6}\s*$"
+
+
+class ForgotPasswordIn(BaseModel):
+    """HM / teacher login page "Forgot password?": login = Staff ID or (teachers) name."""
+    login: str = Field(min_length=1, max_length=160)
+    role: str = Field(pattern=r"^(admin|teacher)$")
+
+
+class ResetPasswordIn(ForgotPasswordIn):
+    code: str = Field(pattern=OTP_PATTERN)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class EmailCodeIn(BaseModel):
+    email: EmailStr
+
+
+class EmailVerifyIn(EmailCodeIn):
+    code: str = Field(pattern=OTP_PATTERN)
+
+
 class HealthOut(BaseModel):
     status: str
     database: str

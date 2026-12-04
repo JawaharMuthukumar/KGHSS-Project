@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     # Supabase Storage for public website images (Render's disk is wiped on deploy); blank = local uploads/ folder
     supabase_url: str = ""
     supabase_service_key: str = ""
+    # Gmail API (OAuth refresh token of the school Gmail) for password-reset OTP mails; blank = email off
+    gmail_client_id: str = ""
+    gmail_client_secret: str = ""
+    gmail_refresh_token: str = ""
+    gmail_sender: str = ""
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
 
     @property

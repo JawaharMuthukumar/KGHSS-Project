@@ -3,7 +3,7 @@ import Icon from "../ui/Icon";
 import NoticeAuthor from "./NoticeAuthor";
 import { useApiResource } from "../../hooks/useApiResource";
 import { api } from "../../lib/apiClient";
-import { formatDate } from "../../utils/formatDate";
+import { formatDay } from "../../utils/formatDate";
 
 /**
  * Dashboard alerts for new notices (HM → teachers, HM / teachers → students). Each stays on the dashboard until the
@@ -36,7 +36,7 @@ export default function PinnedNotices() {
           <p className="text-sm text-navy/75 whitespace-pre-line">{n.body}</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
             <NoticeAuthor notice={n} />
-            <span className="text-xs text-navy/45">{formatDate(n.created_at)}</span>
+            <span className="text-xs text-navy/45">{formatDay(n.created_at)}</span>
           </div>
           <button
             type="button"

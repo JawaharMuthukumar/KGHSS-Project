@@ -88,7 +88,8 @@ export const mobileTabs = {
     { to: "/student", label: "Home", icon: "LayoutDashboard", end: true },
     { to: "/student/results", label: "Results", icon: "FileText" },
     { to: "/student/timetable", label: "Timetable", icon: "CalendarRange" },
-    { to: "/student/notices", label: "Notices", icon: "Bell", badge: "notices" },
+    // Homework is the everyday page for students; Notices stays in the "More" sheet (and the bell)
+    { to: "/student/homework", label: "Homework", icon: "ClipboardList", badge: "homework" },
   ],
 };
 

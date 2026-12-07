@@ -8,7 +8,7 @@ import Badge from "../../components/ui/Badge";
 import { useApiResource } from "../../hooks/useApiResource";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/apiClient";
-import { formatDate } from "../../utils/formatDate";
+import { formatDay } from "../../utils/formatDate";
 import { DashboardSkeleton } from "../../components/ui/Skeleton";
 import NoticeAuthor from "../../components/portal/NoticeAuthor";
 import { useAlerts } from "../../context/AlertsContext";
@@ -16,6 +16,51 @@ import { certStatus } from "../../constants/certificates";
 import PinnedNotices from "../../components/portal/PinnedNotices";
 
 const NOTICE_DAYS = 7;
+const HOMEWORK_SHOWN = 5;
+
+/** Homework still to submit (soonest first), with today's marked New; the full list is on My Homework. */
+function HomeworkCard() {
+  const { data } = useApiResource("/homework/mine", { live: "homework" });
+  if (!data) return null;
+  const pending = (data.items || []).filter((h) => h.due_on >= data.today).sort((a, b) => a.due_on.localeCompare(b.due_on));
+  return (
+    <Card className="p-5 mb-5">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="font-heading font-bold text-navy">
+          Homework <span className="text-navy/40 font-normal text-sm">({pending.length} to submit)</span>
+        </h2>
+        <Link to="/student/homework" className="text-xs font-semibold text-gold-dark hover:text-gold">
+          View all
+        </Link>
+      </div>
+      {pending.length === 0 && <p className="text-sm text-navy/50">Nothing to submit. Well done!</p>}
+      <div className="flex flex-col">
+        {pending.slice(0, HOMEWORK_SHOWN).map((h) => (
+          <Link key={h.id} to="/student/homework" className="py-2.5 border-b border-navy/6 last:border-0 hover:bg-navy/[0.03] -mx-2 px-2 rounded-lg">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-sm font-semibold text-navy">{h.subject}</span>
+              {h.given_on === data.today && <Badge tone="success">New</Badge>}
+              <span className="ml-auto">
+                {h.due_on === data.today ? (
+                  <Badge tone="danger">Submit today</Badge>
+                ) : (
+                  <Badge tone="gold">Submit by {formatDay(h.due_on)}</Badge>
+                )}
+              </span>
+            </div>
+            <p className="text-sm text-navy/70 mt-0.5 line-clamp-2 whitespace-pre-line">{h.details}</p>
+            <p className="text-xs text-navy/40 mt-0.5">Given {formatDay(h.given_on)}</p>
+          </Link>
+        ))}
+      </div>
+      {pending.length > HOMEWORK_SHOWN && (
+        <Link to="/student/homework" className="block text-xs font-semibold text-gold-dark mt-2">
+          + {pending.length - HOMEWORK_SHOWN} more
+        </Link>
+      )}
+    </Card>
+  );
+}
 // Server times are UTC without a zone mark
 const utc = (iso) => (/Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
 
@@ -60,6 +105,8 @@ export default function StudentDashboard() {
         <StatCard label="Class" value={data?.class_code} icon="School" tone="teal" to="/student/timetable" />
       </div>
 
+      <HomeworkCard />
+
       <div className="grid lg:grid-cols-3 gap-5">
         <Card className="p-5 lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
@@ -80,7 +127,7 @@ export default function StudentDashboard() {
                 <p className="text-xs text-navy/55 mt-0.5 line-clamp-2">{notice.body}</p>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                   <NoticeAuthor notice={notice} />
-                  <p className="text-xs text-navy/40">{formatDate(notice.created_at)}</p>
+                  <p className="text-xs text-navy/40">{formatDay(notice.created_at)}</p>
                 </div>
               </div>
             ))}

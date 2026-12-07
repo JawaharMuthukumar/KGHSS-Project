@@ -1,3 +1,5 @@
+import { formatDay } from "../utils/formatDate";
+
 /** "YYYY-MM-DD" of a Date in the browser's (school's) local time. */
 export const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -16,9 +18,6 @@ export const nextSchoolDay = (day) => {
 };
 
 /** "Mon, 01/12/2026" — weekday plus the school's day/month/year date. */
-export const dayLabel = (day) => {
-  const d = new Date(`${day}T00:00:00`);
-  return `${d.toLocaleDateString("en-IN", { weekday: "short" })}, ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-};
+export const dayLabel = formatDay;
 
 export const slotKey = (s) => `${s.class_code}|${s.subject}`;

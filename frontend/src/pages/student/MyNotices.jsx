@@ -3,7 +3,7 @@ import Card from "../../components/ui/Card";
 import Badge from "../../components/ui/Badge";
 import Banner from "../../components/portal/Banner";
 import { useApiResource } from "../../hooks/useApiResource";
-import { formatDate } from "../../utils/formatDate";
+import { formatDay } from "../../utils/formatDate";
 import { ContentSkeleton } from "../../components/ui/Skeleton";
 import NoticeAuthor from "../../components/portal/NoticeAuthor";
 
@@ -29,7 +29,7 @@ export default function MyNotices() {
               <p className="text-sm text-navy/60 whitespace-pre-line">{n.body}</p>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                 <NoticeAuthor notice={n} />
-                <p className="text-xs text-navy/40">{formatDate(n.created_at)}</p>
+                <p className="text-xs text-navy/40">{formatDay(n.created_at)}</p>
               </div>
             </div>
           ))}

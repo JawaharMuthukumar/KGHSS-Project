@@ -6,7 +6,7 @@ import Banner from "../portal/Banner";
 import FormField, { inputClass } from "../portal/FormField";
 import { useApiResource } from "../../hooks/useApiResource";
 import { api, ApiError } from "../../lib/apiClient";
-import { formatDate } from "../../utils/formatDate";
+import { formatDay } from "../../utils/formatDate";
 import { LEAVE_STATUS_TONE, LEAVE_TYPE_LABELS, countWorkingDays } from "./leaveConstants";
 import { ContentSkeleton } from "../ui/Skeleton";
 
@@ -118,8 +118,8 @@ export default function MyLeavePanel({ types, approverLabel }) {
                   <span className="font-normal text-navy/50"> · {r.days} day{r.days === 1 ? "" : "s"}</span>
                 </p>
                 <p className="text-xs text-navy/55">
-                  {formatDate(r.from_date)}
-                  {r.to_date !== r.from_date && ` – ${formatDate(r.to_date)}`}
+                  {formatDay(r.from_date)}
+                  {r.to_date !== r.from_date && ` – ${formatDay(r.to_date)}`}
                 </p>
                 <p className="text-xs text-navy/50 mt-0.5">{r.reason}</p>
                 {r.decision_note && <p className="text-xs text-navy/60 mt-0.5 italic">Note: {r.decision_note}</p>}

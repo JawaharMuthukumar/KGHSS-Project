@@ -234,6 +234,8 @@ function MobileTabBar({ role, counts, onMore, moreOpen }) {
   // A page that needs attention but has no tab of its own makes the More tab blink.
   const tabPaths = new Set(tabs.map((t) => t.to));
   const moreAttention = flatNav(role).some((i) => i.attention && counts[i.attention] && !tabPaths.has(i.to));
+  // Badges of pages without a tab (e.g. a student's unread notices) are added up on More, so they aren't missed.
+  const moreCount = flatNav(role).reduce((n, i) => n + (i.badge && !tabPaths.has(i.to) ? counts[i.badge] || 0 : 0), 0);
   const itemClass = (active) =>
     `flex-1 flex flex-col items-center justify-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold transition-colors ${
       active ? "text-navy" : "text-navy/45"
@@ -262,6 +264,7 @@ function MobileTabBar({ role, counts, onMore, moreOpen }) {
         <button type="button" onClick={onMore} aria-expanded={moreOpen} className={itemClass(moreOpen)}>
           <span className={`${pill(moreOpen)} ${moreAttention && !moreOpen ? "nav-attention" : ""}`}>
             <Icon name="LayoutGrid" size={20} />
+            {!moreOpen && <CountBadge count={moreCount} className="absolute -top-1 right-0.5 min-w-4! h-4! text-[10px]! px-1!" />}
           </span>
           More
         </button>

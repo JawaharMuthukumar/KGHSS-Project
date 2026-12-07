@@ -10,6 +10,18 @@ export function formatDate(isoDate, options) {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
 }
 
+/**
+ * Weekday + day/month/year, e.g. "Fri, 04/12/2026" (what students see). A plain "YYYY-MM-DD" is a calendar day;
+ * a server timestamp without a zone is UTC, so it is shown on its India day.
+ */
+export function formatDay(iso) {
+  if (!iso) return "";
+  const plain = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const date = new Date(plain ? `${iso}T00:00:00` : /Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+  if (Number.isNaN(date.getTime())) return iso;
+  return `${date.toLocaleDateString("en-IN", { weekday: "short" })}, ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
 export function formatDateParts(isoDate) {
   if (!isoDate) return { day: "--", month: "---" };
   const date = new Date(isoDate);

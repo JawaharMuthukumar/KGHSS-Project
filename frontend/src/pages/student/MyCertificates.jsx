@@ -7,7 +7,7 @@ import Banner from "../../components/portal/Banner";
 import FormField, { inputClass } from "../../components/portal/FormField";
 import { useApiResource } from "../../hooks/useApiResource";
 import { api, ApiError } from "../../lib/apiClient";
-import { formatDate } from "../../utils/formatDate";
+import { formatDay } from "../../utils/formatDate";
 import { ContentSkeleton } from "../../components/ui/Skeleton";
 import { certStatus, studentCertMessage } from "../../constants/certificates";
 
@@ -90,7 +90,7 @@ export default function MyCertificates() {
               <div key={r.id} className="flex items-start justify-between gap-3 pb-3 border-b border-navy/6 last:border-0">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-navy capitalize">{r.certificate_type}</p>
-                  <p className="text-xs text-navy/45">Requested {formatDate(r.created_at)}</p>
+                  <p className="text-xs text-navy/45">Requested {formatDay(r.created_at)}</p>
                   {r.note && <p className="text-xs text-navy/50 mt-0.5">{r.note}</p>}
                   <p className={`flex items-start gap-1.5 text-xs font-medium mt-1.5 ${r.status === "rejected" ? "text-red-600" : r.status === "ready" ? "text-emerald-700" : "text-navy/70"}`}>
                     <Icon name={r.status === "ready" ? "Check" : r.status === "rejected" ? "X" : "Clock"} size={14} className="shrink-0 mt-px" />

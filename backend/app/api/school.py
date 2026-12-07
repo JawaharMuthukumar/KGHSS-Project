@@ -22,6 +22,7 @@ from app.services.mark_scheme import PUBLIC_EXAMS, class_scheme, mark_passed, su
 from app.services.timetable import merge_combined
 from app.services.storage import storage_enabled, upload_image
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
+from app.services.publish import published_exams
 from app.api.student_blocks import REASONS as BLOCK_REASONS, block_brief, log_block, open_block, open_blocks_by_student, remove_student
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
@@ -409,7 +410,8 @@ def student_results(student_id: int, term: str | None = None, db: Session = Depe
     if account.role == "student" and student.account_id != account.id: raise HTTPException(403, "Result access denied")
     if account.role == "teacher" and not can_access_class(db, account, student.school_class): raise HTTPException(403, "Class access denied")
     q = db.query(Mark, Assessment).join(Assessment).filter(Mark.student_id == student.id)
-    if account.role == "student": q = q.filter(Assessment.published_at.isnot(None))  # only exams the class teacher published
+    if account.role == "student":  # only exams the class teacher published (to the class or to this student)
+        q = q.filter(Assessment.id.in_([a.id for a in published_exams(db, student.school_class, student.id)] or [-1]))
     if term: q = q.filter(Assessment.term == term)
     rows = [{"term": a.term, "academic_year": a.academic_year, "subject": m.subject, "score": m.score, "max": m.maximum_score, "absent": m.absent, "components": m.components or {}} for m, a in q.order_by(Assessment.created_at, Mark.subject).all()]
     total = sum(row["score"] for row in rows); max_total = sum(row["max"] for row in rows)
@@ -684,7 +686,7 @@ def student_report_card(student_id: int, db: Session = Depends(get_db), account:
     if account.role == "student":
         # Exams the class teacher hasn't published yet show as empty rows on the student's own card.
         cls = student.school_class
-        published = {t for (t,) in db.query(Assessment.term).filter(Assessment.class_id == cls.id, Assessment.academic_year == cls.academic_year, Assessment.published_at.isnot(None))}
+        published = {a.term for a in published_exams(db, cls, student.id)}
         card = {**card, "rows": [r if r["term"] in published else
                                  {"term": r["term"], "scores": [None] * len(r["scores"]), "total": None, "remark": None, "rank": None,
                                   "class_top": None, "attendance": None, "subject_max": r["subject_max"], "pass_mark": r["pass_mark"]}

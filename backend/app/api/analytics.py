@@ -16,6 +16,7 @@ from app.core.dependencies import require_roles
 from app.models.entities import Account, AcademicClass, Assessment, Mark, Student, SubjectTeacherAssignment, Teacher
 from app.services.mark_scheme import ALL_TERMS, mark_passed, subjects_for_class, terms_for_grade
 from app.services.permissions import is_class_teacher_of, student_profile, teacher_profile
+from app.services.publish import published_exams
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
@@ -293,7 +294,7 @@ def student_progress(db: Session, student: Student, published_only: bool = False
     cls = student.school_class; year = cls.academic_year
     order = terms_for_grade(cls.grade)
     exam_q = db.query(Assessment.id, Assessment.term).filter(Assessment.class_id == cls.id, Assessment.academic_year == year)
-    if published_only: exam_q = exam_q.filter(Assessment.published_at.isnot(None))
+    if published_only: exam_q = exam_q.filter(Assessment.id.in_([a.id for a in published_exams(db, cls, student.id)] or [-1]))
     term_of = dict(exam_q.all())
     marks = db.query(Mark).filter(Mark.assessment_id.in_(term_of.keys())).all() if term_of else []
 

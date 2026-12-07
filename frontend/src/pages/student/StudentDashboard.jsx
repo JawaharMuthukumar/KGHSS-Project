@@ -18,22 +18,22 @@ import PinnedNotices from "../../components/portal/PinnedNotices";
 const NOTICE_DAYS = 7;
 const HOMEWORK_SHOWN = 5;
 
-/** Homework still to submit (soonest first), with today's marked New; the full list is on My Homework. */
+/** Today's homework (given today), like the Today part of My Homework; older homework is there under Previous. */
 function HomeworkCard() {
   const { data } = useApiResource("/homework/mine", { live: "homework" });
   if (!data) return null;
-  const pending = (data.items || []).filter((h) => h.due_on >= data.today).sort((a, b) => a.due_on.localeCompare(b.due_on));
+  const pending = (data.items || []).filter((h) => h.given_on === data.today);
   return (
     <Card className="p-5 mb-5">
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-heading font-bold text-navy">
-          Homework <span className="text-navy/40 font-normal text-sm">({pending.length} to submit)</span>
+          Today's homework <span className="text-navy/40 font-normal text-sm">({pending.length})</span>
         </h2>
         <Link to="/student/homework" className="text-xs font-semibold text-gold-dark hover:text-gold">
           View all
         </Link>
       </div>
-      {pending.length === 0 && <p className="text-sm text-navy/50">Nothing to submit. Well done!</p>}
+      {pending.length === 0 && <p className="text-sm text-navy/50">No homework given today yet. Previous homework is in View all.</p>}
       <div className="flex flex-col">
         {pending.slice(0, HOMEWORK_SHOWN).map((h) => (
           <Link key={h.id} to="/student/homework" className="py-2.5 border-b border-navy/6 last:border-0 hover:bg-navy/[0.03] -mx-2 px-2 rounded-lg">

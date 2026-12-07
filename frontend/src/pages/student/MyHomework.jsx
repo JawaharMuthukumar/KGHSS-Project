@@ -9,7 +9,7 @@ import { useApiResource } from "../../hooks/useApiResource";
 import { dayLabel } from "../../constants/homework";
 import HomeworkFiles from "../../components/homework/HomeworkFiles";
 
-/** Student: their class's homework — still to submit first, then the last two weeks' homework. */
+/** Student: today's homework first, then the previous two weeks' homework day by day (latest day first). */
 export default function MyHomework() {
   const { data, loading, error } = useApiResource("/homework/mine", { live: "homework" });
   const [subject, setSubject] = useState("all");
@@ -21,8 +21,15 @@ export default function MyHomework() {
   const items = data.items || [];
   const subjects = [...new Set(items.map((h) => h.subject))].sort();
   const shown = items.filter((h) => subject === "all" || h.subject === subject);
-  const pending = shown.filter((h) => h.due_on >= data.today).sort((a, b) => a.due_on.localeCompare(b.due_on));
-  const earlier = shown.filter((h) => h.due_on < data.today);
+  // Today = only homework given today; Previous = everything older, one group per day, latest day first
+  const todays = shown.filter((h) => h.given_on === data.today);
+  const byDay = {};
+  shown
+    .filter((h) => h.given_on !== data.today)
+    .forEach((h) => {
+      (byDay[h.given_on] = byDay[h.given_on] || []).push(h);
+    });
+  const previousDays = Object.keys(byDay).sort((a, b) => b.localeCompare(a));
 
   if (!items.length) {
     return (
@@ -51,15 +58,20 @@ export default function MyHomework() {
         ))}
       </div>
 
-      <Section title="To submit" items={pending} today={data.today} empty="Nothing due. Well done!" />
-      <Section title="Earlier" items={earlier} today={data.today} empty="No earlier homework." />
+      <Section title={`Today · ${dayLabel(data.today)}`} items={todays} today={data.today} empty="No homework given today yet." />
+
+      <h2 className="font-heading font-bold text-navy text-base mt-6 mb-3">Previous homework</h2>
+      {previousDays.length === 0 && <Card className="p-5 text-sm text-navy/50">No previous homework in the last two weeks.</Card>}
+      {previousDays.map((day) => (
+        <Section key={day} title={dayLabel(day)} items={byDay[day]} today={data.today} />
+      ))}
     </div>
   );
 }
 
 function Section({ title, items, today, empty }) {
   return (
-    <Card className="p-5 mb-5">
+    <Card className="p-5 mb-4">
       <h2 className="font-heading font-bold text-navy text-sm mb-3">
         {title} <span className="text-navy/40 font-normal">({items.length})</span>
       </h2>

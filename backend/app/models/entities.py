@@ -244,6 +244,8 @@ class Assessment(Base):
     # Students see this exam's marks only after the class teacher publishes it (staff always see them).
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     published_by: Mapped[int | None] = mapped_column(ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True)
+    # Published to only these student ids; None = the whole class.
+    published_students: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

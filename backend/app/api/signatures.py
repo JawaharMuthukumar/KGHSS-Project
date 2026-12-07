@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session
 from app.api.school import get_class, term_assessment
 from app.core.database import get_db
 from app.core.dependencies import require_roles
-from app.models.entities import Account, AccountSignature, Assessment, Teacher, TeacherSignature
+from app.models.entities import Account, AccountSignature, Assessment, Student, Teacher, TeacherSignature
 from app.services.mark_scheme import terms_for_grade
 from app.services.permissions import can_access_class, is_class_teacher_of, teacher_profile
-from app.services.push import notify, students_of
+from app.services.publish import visible_to
+from app.services.push import notify
 from app.services.signoff import marks_fingerprint, signoff_state
 
 router = APIRouter(tags=["Signatures"])
@@ -133,9 +134,16 @@ def unsign_exam(class_code: str, term: str, db: Session = Depends(get_db), accou
 
 def _publish_out(db: Session, term: str, assessment) -> dict:
     publisher = db.get(Teacher, assessment.published_by) if assessment and assessment.published_by else None
+    published = bool(assessment and assessment.published_at)
     return {"term": term, "has_marks": bool(assessment and marks_fingerprint(db, assessment)),
             "published_at": assessment.published_at if assessment else None,
-            "published_by_name": publisher.account.full_name if publisher else None}
+            "published_by_name": publisher.account.full_name if publisher else None,
+            # None = the whole class; else the ids of the students who can see it
+            "student_ids": assessment.published_students if published else None}
+
+
+class PublishIn(BaseModel):
+    student_ids: list[int] | None = None  # None / missing = publish to every student of the class
 
 
 @router.get("/classes/{class_code}/exams/{term}/publish", summary="Whether students can see this exam's results")
@@ -153,14 +161,26 @@ def _own_class_exam(db: Session, account: Account, class_code: str, term: str):
     return cls, teacher, term_assessment(db, cls, term)
 
 
-@router.post("/classes/{class_code}/exams/{term}/publish", summary="Class teacher shows this exam's results to the class's students")
-def publish_exam(class_code: str, term: str, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
+@router.post("/classes/{class_code}/exams/{term}/publish", summary="Class teacher shows this exam's results to the whole class or to chosen students")
+def publish_exam(class_code: str, term: str, data: PublishIn | None = None, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
+    """Publishing again changes who can see it (e.g. add more students, or switch to the whole class); only students
+    who couldn't see it before get the notification."""
     cls, teacher, assessment = _own_class_exam(db, account, class_code, term)
     if not assessment or not marks_fingerprint(db, assessment): raise HTTPException(409, f"No marks entered for {term} yet")
+    chosen = data.student_ids if data else None
+    if chosen is not None:
+        in_class = {sid for (sid,) in db.query(Student.id).filter(Student.class_id == cls.id, Student.status == "active")}
+        chosen = sorted(set(chosen))
+        if not chosen: raise HTTPException(422, "Choose at least one student")
+        if any(sid not in in_class for sid in chosen): raise HTTPException(422, f"Some chosen students are not in {cls.code}")
+    accounts = dict(db.query(Student.id, Student.account_id).filter(Student.class_id == cls.id, Student.status == "active").all())
+    could_see = {sid for sid in accounts if visible_to(assessment, sid)}
     if not assessment.published_at:
         assessment.published_at = datetime.utcnow(); assessment.published_by = teacher.id
-        db.commit()
-        notify(db, students_of(db, cls.id), "Results published", f"Your {term} results are now available.", "/student/results", f"results-{cls.id}-{term}")
+    assessment.published_students = chosen
+    db.commit()
+    newly = [accounts[sid] for sid in accounts if visible_to(assessment, sid) and sid not in could_see]
+    notify(db, newly, "Results published", f"Your {term} results are now available.", "/student/results", f"results-{cls.id}-{term}")
     return _publish_out(db, term, assessment)
 
 
@@ -168,6 +188,6 @@ def publish_exam(class_code: str, term: str, db: Session = Depends(get_db), acco
 def unpublish_exam(class_code: str, term: str, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
     _, _, assessment = _own_class_exam(db, account, class_code, term)
     if assessment and assessment.published_at:
-        assessment.published_at = None; assessment.published_by = None
+        assessment.published_at = None; assessment.published_by = None; assessment.published_students = None
         db.commit()
     return _publish_out(db, term, assessment)

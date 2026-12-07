@@ -82,7 +82,7 @@ export default function CommitteePage({ committeeKey, seoTitle, seoDescription, 
 
       <section className="py-20 sm:py-28 bg-sky/60">
         <Container>
-          <SectionHeading eyebrow="Committee" title="Office Bearers" description={`The ${data?.name || heroTitle} for this year.`} />
+          <SectionHeading align="center" eyebrow="Committee" title="Office Bearers" description={`The ${data?.name || heroTitle} for this year.`} />
 
           {data && members.length === 0 && (
             <div className="mt-10 bg-white rounded-2xl border border-navy/8 shadow-soft p-8 text-center text-ink/55">Committee details will be updated soon.</div>
@@ -90,7 +90,7 @@ export default function CommitteePage({ committeeKey, seoTitle, seoDescription, 
 
           {head && (
             <Reveal>
-              <div className="mt-10 bg-white rounded-3xl border border-gold/30 shadow-soft p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+              <div className="mt-10 max-w-3xl mx-auto bg-white rounded-3xl border border-gold/30 shadow-soft p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
                 <Photo member={head} size="w-32 h-32 text-3xl" />
                 <div className="min-w-0">
                   <span className="inline-block text-xs font-bold uppercase tracking-[0.18em] text-gold-dark bg-gold/12 rounded-full px-3 py-1 mb-2">{head.role}</span>
@@ -107,9 +107,10 @@ export default function CommitteePage({ committeeKey, seoTitle, seoDescription, 
           )}
 
           {others.length > 0 && (
-            <div className="mt-5 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            // Centred rows (up to 4 a row), so one or two members under the head don't sit off to the left
+            <div className="mt-5 flex flex-wrap justify-center gap-5">
               {others.map((m, i) => (
-                <Reveal key={m.id} delay={(i % 4) * 0.06}>
+                <Reveal key={m.id} delay={(i % 4) * 0.06} className="w-full sm:w-[calc(50%-0.625rem)] lg:w-[calc(25%-0.9375rem)]">
                   <div className="h-full bg-white rounded-2xl border border-navy/8 shadow-soft p-6 text-center flex flex-col items-center">
                     <Photo member={m} size="w-24 h-24 text-xl" />
                     <p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-teal">{m.role}</p>

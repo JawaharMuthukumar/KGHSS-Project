@@ -17,6 +17,7 @@ from app.core.dependencies import require_roles
 from app.models.entities import Account, AcademicClass, Homework, HomeworkFile, SubjectTeacherAssignment, Teacher, TimetableEntry
 from app.services.permissions import student_profile, teacher_profile
 from app.services.push import notify, students_of
+from app.services.http import content_disposition
 
 router = APIRouter(prefix="/homework", tags=["Homework"])
 
@@ -153,7 +154,7 @@ def get_file(file_id: int, db: Session = Depends(get_db), account: Account = Dep
         if not any(file_id in (h.file_ids or []) for h in db.query(Homework).filter_by(class_id=class_id, teacher_id=f.teacher_id).all()):
             raise HTTPException(403, "This file is not for your class")
     if f.removed_at or f.data is None: raise HTTPException(410, "This file was removed after the submit date")
-    return Response(f.data, media_type=f.mime, headers={"Content-Disposition": f'inline; filename="{f.name}"', "Cache-Control": "private, max-age=3600"})
+    return Response(f.data, media_type=f.mime, headers={"Content-Disposition": content_disposition(f.name), "Cache-Control": "private, max-age=3600"})
 
 
 class HomeworkIn(BaseModel):

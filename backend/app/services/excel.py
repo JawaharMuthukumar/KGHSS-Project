@@ -8,6 +8,8 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from app.services.http import content_disposition
+
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADER_FILL = PatternFill("solid", fgColor="DCE6F0")
 
@@ -18,7 +20,7 @@ def workbook_bytes(wb: Workbook) -> bytes:
 
 
 def xlsx_response(data: bytes, name: str) -> Response:
-    return Response(data, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name.replace(" ", "-")}"'})
+    return Response(data, media_type=XLSX, headers={"Content-Disposition": content_disposition(name.replace(" ", "-"), "attachment")})
 
 
 def fit_columns(ws, min_width: int = 6, max_width: int = 45) -> None:

@@ -25,6 +25,7 @@ from app.services.pdf_stamp import stamp_approval
 from app.api.signatures import hm_signature
 from app.services.academic_year import current_year, monday, year_weeks
 from app.services.push import admins, notify
+from app.services.http import content_disposition
 
 router = APIRouter(prefix="/lesson-plans", tags=["Notes of Lessons"])
 
@@ -237,8 +238,8 @@ def _decide(db: Session, account: Account, plan: LessonPlan, data: DecisionIn, n
 
 
 def _pdf_response(data: bytes, filename: str) -> StreamingResponse:
-    safe = "".join(c if c.isalnum() or c in "-_. " else "_" for c in filename)
-    return StreamingResponse(BytesIO(data), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{safe}"'})
+    # Teachers' file names are often Tamil, which a plain header can't carry (it crashed with "Failed to fetch")
+    return StreamingResponse(BytesIO(data), media_type="application/pdf", headers={"Content-Disposition": content_disposition(filename)})
 
 
 @router.get("/{plan_id}/file", summary="One lesson plan PDF")

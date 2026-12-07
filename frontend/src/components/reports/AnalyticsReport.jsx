@@ -80,6 +80,16 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
     </ul>
   );
 
+  // "2 failed · 1 absent · 28%" (or "All passed · 41%") for the last-ranks lists
+  const lowLabel = (t) => (
+    <>
+      <span className={t.failed || t.absent ? "font-semibold text-red-600" : "text-emerald-700"}>
+        {t.failed || t.absent ? [t.failed ? `${t.failed} failed` : null, t.absent ? `${t.absent} absent` : null].filter(Boolean).join(" · ") : "All passed"}
+      </span>
+      <span className="text-navy/60 tabular-nums"> · {t.percent}%</span>
+    </>
+  );
+
   const attentionPanel = (
     <Panel
       title={classCode ? "Students who did not pass" : "Needs attention"}
@@ -390,6 +400,32 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
         </Panel>
       )}
 
+      {/* The mirror of the toppers: the last ranks (most subjects not passed first, then lowest %) */}
+      {!classCode && (data.class_bottoms || []).length > 0 && (
+        <Panel title="Needs most support" subtitle="Last 2 of every class — most subjects failed first, then lowest % · tap a class for its last 5">
+          <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {data.class_bottoms.map((c) => (
+              <button
+                key={c.class_code}
+                type="button"
+                onClick={onSelectClass ? () => onSelectClass(c.class_code) : undefined}
+                className="text-left rounded-2xl border border-red-100 px-4 py-3 hover:border-red-300 transition-colors"
+              >
+                <p className="text-xs font-bold uppercase tracking-wide text-navy/50 mb-2">{c.class_code}</p>
+                <ul className="flex flex-col gap-1.5">
+                  {c.students.map((t) => (
+                    <li key={t.student_id} className="flex items-center gap-2 text-sm">
+                      <span className="font-medium text-navy truncate">{t.name}</span>
+                      <span className="ml-auto pl-2 text-xs whitespace-nowrap">{lowLabel(t)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </button>
+            ))}
+          </div>
+        </Panel>
+      )}
+
       {!classCode && attentionPanel}
 
       {classCode && (
@@ -406,6 +442,22 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
           </ol>
         </Panel>
 
+        <Panel title="Needs most support" subtitle={`Last 5 in ${classCode} — most subjects failed first; same count, lower % first`} className="border-red-100">
+          <ol className="flex flex-col gap-2">
+            {(data.bottom_students || []).map((t, i) => (
+              <li key={`${t.student_id}-${i}`} className="flex items-center gap-3 text-sm">
+                <span className="w-6 h-6 rounded-full bg-red-50 text-red-600 text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+                <span className="font-medium text-navy truncate">{t.name}</span>
+                <span className="ml-auto text-xs whitespace-nowrap">{lowLabel(t)}</span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      </div>
+      )}
+
+      {classCode && (
+      <div>
         {classCode ? (
           <Panel
             title="Improvement"

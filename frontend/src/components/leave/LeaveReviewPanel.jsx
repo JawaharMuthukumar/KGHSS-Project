@@ -19,8 +19,8 @@ const filters = [
 const btn = "flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg whitespace-nowrap disabled:opacity-60";
 
 /**
- * Leave requests to act on. `verifier` (class teacher, their class's student leave): View, then Verify & send to the
- * HM (with an optional note) or Reject — the HM approves. Otherwise (HM, teacher leave): View, Approve or Reject.
+ * Leave requests to act on: View, Approve or Reject. `verifier` (class teacher, their class's student leave) can also
+ * Send to HM with a remark for the few that need the HM; while it is with the HM the teacher waits for the reply.
  */
 export default function LeaveReviewPanel({ showClass = false, verifier = false, emptyText = "No leave requests." }) {
   const { data: requests, loading, error, reload } = useApiResource("/leave-requests", { query: { scope: "review" }, live: "leave" });
@@ -49,14 +49,15 @@ export default function LeaveReviewPanel({ showClass = false, verifier = false, 
   const decide = (id, approve, text) => run(id, () => api.patch(`/leave-requests/${id}`, { approve, note: text || undefined }));
   const verify = (id, text) => run(id, () => api.post(`/leave-requests/${id}/forward`, { remark: text || "" }));
 
-  // A class teacher's "pending" = still to verify; once verified it waits with the HM
+  // A class teacher's "pending" leaves out the ones sent to the HM until the HM replies
   const waiting = (r) => r.status === "pending" && !(verifier && r.forward_state === "with_hm");
   const rows = (requests || []).filter((r) => filter === "all" || waiting(r));
   const pendingCount = (requests || []).filter(waiting).length;
 
   const statusBadge = (r) => {
-    if (r.status === "pending" && r.forward_state === "with_hm") return <Badge tone="gold">Verified — with HM</Badge>;
-    if (r.status === "pending") return <Badge tone="navy">{verifier ? "To verify" : "Pending"}</Badge>;
+    if (r.status === "pending" && r.forward_state === "with_hm") return <Badge tone="gold">Sent to HM</Badge>;
+    if (r.status === "pending" && r.forward_state === "hm_replied") return <Badge tone="gold">HM replied</Badge>;
+    if (r.status === "pending") return <Badge tone="navy">Pending</Badge>;
     return <Badge tone={LEAVE_STATUS_TONE[r.status] || "navy"}>{r.status}</Badge>;
   };
 
@@ -71,7 +72,7 @@ export default function LeaveReviewPanel({ showClass = false, verifier = false, 
             autoFocus
             rows={2}
             maxLength={1000}
-            placeholder={isVerify ? "Note for the HM (optional) — e.g. already took 8 days leave" : "Reason (optional, shown to the applicant)"}
+            placeholder={isVerify ? "Remark for the HM — e.g. already took 8 days leave" : "Reason (optional, shown to the applicant)"}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             className={inputClass + " text-xs py-1.5"}
@@ -82,7 +83,7 @@ export default function LeaveReviewPanel({ showClass = false, verifier = false, 
             </button>
             {isVerify ? (
               <button type="button" disabled={busy} onClick={() => verify(r.id, note.trim())} className={`${btn} text-navy-dark bg-gold hover:bg-gold-light`}>
-                <Icon name="Send" size={13} /> Verify &amp; send to HM
+                <Icon name="Send" size={13} /> Send to HM
               </button>
             ) : (
               <button type="button" disabled={busy} onClick={() => decide(r.id, false, note.trim())} className={`${btn} text-white bg-red-600 hover:bg-red-700`}>
@@ -100,13 +101,12 @@ export default function LeaveReviewPanel({ showClass = false, verifier = false, 
             <Icon name="Eye" size={14} /> View
           </button>
         )}
-        {verifier ? (
-          <button type="button" disabled={busy} onClick={() => { setMode({ id: r.id, kind: "verify" }); setNote(""); }} className={`${btn} text-emerald-700 hover:bg-emerald-50`}>
-            <Icon name="Check" size={14} /> Verify &amp; send to HM
-          </button>
-        ) : (
-          <button type="button" disabled={busy} onClick={() => decide(r.id, true)} className={`${btn} text-emerald-600 hover:bg-emerald-50`}>
-            <Icon name="Check" size={14} /> Approve
+        <button type="button" disabled={busy} onClick={() => decide(r.id, true)} className={`${btn} text-emerald-600 hover:bg-emerald-50`}>
+          <Icon name="Check" size={14} /> Approve
+        </button>
+        {verifier && r.forward_state !== "hm_replied" && (
+          <button type="button" disabled={busy} onClick={() => { setMode({ id: r.id, kind: "verify" }); setNote(""); }} className={`${btn} text-gold-dark hover:bg-gold/10`}>
+            <Icon name="Send" size={14} /> Send to HM
           </button>
         )}
         <button type="button" disabled={busy} onClick={() => { setMode({ id: r.id, kind: "reject" }); setNote(""); }} className={`${btn} text-red-600 hover:bg-red-50`}>
@@ -120,8 +120,8 @@ export default function LeaveReviewPanel({ showClass = false, verifier = false, 
     <div>
       {verifier && (
         <p className="text-xs text-navy/55 mb-3">
-          You verify your class's leave letters; the Head Master approves them. View a letter, then <strong>Verify &amp; send to HM</strong> (add a note if
-          needed) or Reject.
+          You approve or reject your class's leave letters. Only when the HM needs to see one, use <strong>Send to HM</strong> with a remark — you decide
+          after the HM replies.
         </p>
       )}
       <div className="flex gap-1 mb-4">
@@ -132,7 +132,7 @@ export default function LeaveReviewPanel({ showClass = false, verifier = false, 
             onClick={() => setFilter(f.id)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${filter === f.id ? "bg-navy text-white" : "text-navy/60 hover:bg-navy/6"}`}
           >
-            {verifier && f.id === "pending" ? "To verify" : f.label}
+            {f.label}
             {f.id === "pending" && pendingCount > 0 && ` (${pendingCount})`}
           </button>
         ))}
@@ -188,7 +188,8 @@ export default function LeaveReviewPanel({ showClass = false, verifier = false, 
                   <td data-label="Reason" className="px-4 py-3 text-navy/60 min-w-[12rem]">
                     <div>
                       <p className="line-clamp-2">{r.reason}</p>
-                      {r.teacher_remark && <p className="text-xs text-navy/55 mt-1">Your note to HM: {r.teacher_remark}</p>}
+                      {r.teacher_remark && <p className="text-xs text-navy/55 mt-1">Your remark to HM: {r.teacher_remark}</p>}
+                      {r.hm_remark && <p className="text-xs text-gold-dark mt-0.5">HM replied: {r.hm_remark}</p>}
                       {r.decision_note && <p className="text-xs italic text-navy/50 mt-0.5">Decision note: {r.decision_note}</p>}
                     </div>
                   </td>

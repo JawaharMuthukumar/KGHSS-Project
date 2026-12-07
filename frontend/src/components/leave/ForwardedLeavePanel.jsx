@@ -88,7 +88,7 @@ export default function ForwardedLeavePanel() {
 
   return (
     <div>
-      <p className="text-xs text-navy/55 mb-3">Student leave verified by the class teachers. View the letter, then approve or reject — the student and the class teacher are told.</p>
+      <p className="text-xs text-navy/55 mb-3">Student leave a class teacher sent to you with a remark. View the letter, then approve, reject or reply to the class teacher — the student and the class teacher are told.</p>
       <div className="flex gap-1 mb-4">
         {filters.map((f) => (
           <button
@@ -114,7 +114,7 @@ export default function ForwardedLeavePanel() {
                 <th className="px-4 py-3">Student</th>
                 <th className="px-4 py-3">Leave</th>
                 <th className="px-4 py-3">Reason</th>
-                <th className="px-4 py-3">Verified by</th>
+                <th className="px-4 py-3">Sent by</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -156,7 +156,7 @@ export default function ForwardedLeavePanel() {
                   <td data-label="Reason" className="px-4 py-3 text-navy/60 min-w-[10rem]">
                     <p className="line-clamp-2">{r.reason}</p>
                   </td>
-                  <td data-label="Verified by" className="px-4 py-3 min-w-[10rem]">
+                  <td data-label="Sent by" className="px-4 py-3 min-w-[10rem]">
                     <div>
                       <p className="text-navy/80 whitespace-nowrap">{r.class_teacher_name || "Class teacher"}</p>
                       {r.teacher_remark && <p className="text-xs text-navy/55 mt-0.5">“{r.teacher_remark}”</p>}

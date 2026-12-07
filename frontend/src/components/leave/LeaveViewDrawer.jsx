@@ -48,7 +48,7 @@ export default function LeaveViewDrawer({ requestId, onClose, actions }) {
             <dt className="text-navy/50">Status</dt>
             <dd>
               <Badge tone={data.status === "pending" && data.forward_state ? "gold" : LEAVE_STATUS_TONE[data.status] || "navy"}>
-                {data.status === "pending" ? (data.forward_state ? "Verified — with HM" : "To verify") : data.status}
+                {data.status === "pending" ? (data.forward_state === "with_hm" ? "Sent to HM" : data.forward_state === "hm_replied" ? "HM replied" : "Pending") : data.status}
               </Badge>
             </dd>
           </dl>

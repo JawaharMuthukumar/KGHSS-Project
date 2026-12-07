@@ -14,7 +14,7 @@ export default function AdminLeaveRequests() {
     <div>
       <PortalPageHeader
         title="Leave Requests"
-        description="Approve student leave verified by the class teachers, and teacher leave."
+        description="Teacher leave, and the student leave class teachers sent to you with a remark."
       />
       <div className="flex gap-1 mb-5 border-b border-navy/8">
         {tabs.map((t) => (

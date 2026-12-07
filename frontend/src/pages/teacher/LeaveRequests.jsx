@@ -19,7 +19,7 @@ export default function LeaveRequests() {
     <div>
       <PortalPageHeader
         title="Leave Requests"
-        description="Verify your class's student leave letters (the HM approves them), and apply for your own leave to the HM."
+        description="Approve or reject your class's student leave letters (send one to the HM only when needed), and apply for your own leave to the HM."
       />
 
       <div className="flex gap-1 mb-5 border-b border-navy/8">

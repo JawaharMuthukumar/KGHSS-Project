@@ -126,7 +126,7 @@ export default function MyLeavePanel({ types, approverLabel }) {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {/* A student sees only that the class teacher sent it to the HM — never their remarks */}
-                <Badge tone={LEAVE_STATUS_TONE[r.status] || "navy"}>{r.status === "pending" ? (r.forward_state === "with_hm" ? "Verified — with HM" : "With class teacher") : r.status}</Badge>
+                <Badge tone={LEAVE_STATUS_TONE[r.status] || "navy"}>{r.status === "pending" ? (r.forward_state === "with_hm" ? "With HM" : "With class teacher") : r.status}</Badge>
                 {r.status === "pending" && (
                   <button
                     type="button"

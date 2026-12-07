@@ -988,7 +988,7 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
     if account.role == "admin":
         for req in leaves.filter(LeaveRequest.forward_state == "with_hm", LeaveRequest.status == "pending").order_by(LeaveRequest.forwarded_at.desc()).limit(10).all():
             s = db.get(Student, req.student_id)
-            items.append({"key": f"leave-fwd-{req.id}-{int(req.forwarded_at.timestamp()) if req.forwarded_at else 0}", "kind": "leave", "title": "Student leave to approve",
+            items.append({"key": f"leave-fwd-{req.id}-{int(req.forwarded_at.timestamp()) if req.forwarded_at else 0}", "kind": "leave", "title": "Student leave sent by class teacher",
                           "detail": f"{s.account.full_name if s else 'Student'} · {s.school_class.code if s else ''}" + (f" · {req.teacher_remark}" if req.teacher_remark else ""), "to": "/admin/leave-requests", "created_at": req.forwarded_at})
     if account.role == "student":
         # Progress messages: approved = moved to the HM (no badge), printed = collect it from the HM (badge for a week), rejected.
@@ -1304,11 +1304,11 @@ def decide_leave(request_id: int, data: DecisionIn, db: Session = Depends(get_db
     if not req: raise HTTPException(404, "Leave request not found")
     if req.applicant_role == "teacher" and account.role != "admin": raise HTTPException(403, "Only the HM may decide teacher leave")
     if req.applicant_role == "student" and account.role == "teacher":
-        # The class teacher verifies (and sends to the HM) or rejects; only the HM approves
+        # The class teacher approves or rejects their class's student leave; sending one to the HM (with a remark) is
+        # optional. While it is with the HM, the HM decides or replies first.
         if not is_class_teacher_of(db, teacher_profile(db, account), db.get(AcademicClass, req.class_id)):
-            raise HTTPException(403, "Only the assigned class teacher may verify this request")
-        if data.approve: raise HTTPException(422, "Verify and send it to the HM — the Head Master approves leave")
-        if req.forward_state == "with_hm": raise HTTPException(409, "Already sent to the HM")
+            raise HTTPException(403, "Only the assigned class teacher may decide this request")
+        if req.forward_state == "with_hm": raise HTTPException(409, "This request is with the HM — wait for the HM's reply")
     if req.status != "pending": raise HTTPException(409, "Request has already been decided")
     req.status = "approved" if data.approve else "rejected"; req.decision_by = account.id; req.decision_note = data.note; req.decided_at = datetime.utcnow()
     if req.status == "approved" and req.applicant_role == "student" and req.leave_type == "normal": mark_leave_absent(db, req)
@@ -1359,7 +1359,7 @@ def forward_leave(request_id: int, data: LeaveVerifyIn, db: Session = Depends(ge
     req.hm_remark = None; req.hm_replied_at = None
     db.commit()
     student = db.get(Student, req.student_id)
-    notify(db, admins(db), "Student leave to approve", f"{student.account.full_name} ({student.school_class.code}) · verified by {account.full_name}" + (f": {req.teacher_remark}" if req.teacher_remark else ""),
+    notify(db, admins(db), "Student leave sent to you", f"{student.account.full_name} ({student.school_class.code}) · from {account.full_name}" + (f": {req.teacher_remark}" if req.teacher_remark else ""),
            "/admin/leave-requests", f"leave-{req.id}")
     return leave_out(db, req)
 

@@ -104,14 +104,9 @@ function PortalCard({ copy, role }) {
           />
         </div>
         <div>
-          <div className="flex items-center justify-between gap-3 mb-1.5">
-            <label className="block text-xs font-semibold text-white/70" htmlFor="password">
-              Password
-            </label>
-            <button type="button" onClick={() => setForgotOpen(true)} className="text-xs font-semibold text-gold hover:underline">
-              Forgot password?
-            </button>
-          </div>
+          <label className="block text-xs font-semibold text-white/70 mb-1.5" htmlFor="password">
+            Password
+          </label>
           <div className="relative">
             <input
               id="password"
@@ -131,6 +126,12 @@ function PortalCard({ copy, role }) {
               className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70 transition-colors"
             >
               <Icon name={showPassword ? "EyeOff" : "Eye"} size={17} />
+            </button>
+          </div>
+          {/* Under the password box, where people look for it */}
+          <div className="flex justify-end mt-2">
+            <button type="button" onClick={() => setForgotOpen(true)} className="text-xs font-semibold text-gold hover:underline">
+              Forgot password?
             </button>
           </div>
         </div>

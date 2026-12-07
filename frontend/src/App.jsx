@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/layout/Layout";
 import PageLoader from "./components/utility/PageLoader";
+import AppUpdater from "./components/utility/AppUpdater";
 import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./components/ui/Toast";
 import { useMobileInputGuard } from "./hooks/useMobileInputGuard";
@@ -87,6 +88,7 @@ export default function App() {
     <>
       <GlobalInputGuards />
       <BrowserRouter>
+        <AppUpdater />
         <ToastProvider>
         <AuthProvider>
           <Suspense fallback={<PageLoader />}>

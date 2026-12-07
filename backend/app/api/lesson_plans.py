@@ -31,6 +31,18 @@ router = APIRouter(prefix="/lesson-plans", tags=["Notes of Lessons"])
 MAX_BYTES = 3 * 1024 * 1024
 
 
+def this_monday() -> date:
+    """Monday of the current week in India (the server clock is UTC, which is still Sunday until 5:30 AM IST Monday)."""
+    return monday((datetime.utcnow() + timedelta(hours=5, minutes=30)).date())
+
+
+def current_week() -> date:
+    """The week the school is working on: this week, or the coming week on Saturday/Sunday (IST), when
+    teachers upload next week's plans."""
+    ist = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+    return this_monday() + timedelta(days=7) if ist.weekday() >= 5 else this_monday()
+
+
 def weeks_now(db: Session) -> list[date]:
     """Mondays of the running year, from the start/end dates the HM set on the Academic Year page."""
     return year_weeks(current_year(db))
@@ -82,10 +94,9 @@ def _filtered(db: Session, account: Account, year: str, teacher_id: int | None, 
 @router.get("/setup", summary="Weeks of the academic year (and, for a teacher, the class + subject pairs they upload for)")
 def setup(db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
     year = current_academic_year(db)
-    today = monday(date.today())
+    today = this_monday()
     # On Saturday/Sunday (IST) teachers prepare the coming week, so that week is the default
-    ist = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
-    current = monday(ist) + timedelta(days=7) if ist.weekday() >= 5 else monday(ist)
+    current = current_week()
     weeks = [{"week_start": w, "label": week_label(w)} for w in weeks_now(db) if w <= today + timedelta(days=21)]
     out = {"academic_year": year, "current_week": current, "weeks": weeks}
     if account.role == "teacher":
@@ -121,7 +132,7 @@ async def upload_plan(slots: str = Form(..., description='Comma-separated "class
         targets.append((cls, subject))
     week = monday(week_start)
     if week not in weeks_now(db): raise HTTPException(422, f"Pick a week of the {year} school year")
-    if week > monday(date.today()) + timedelta(days=21): raise HTTPException(422, "You can upload up to three weeks ahead only")
+    if week > this_monday() + timedelta(days=21): raise HTTPException(422, "You can upload up to three weeks ahead only")
     data = await file.read()
     if len(data) > MAX_BYTES: raise HTTPException(422, "The PDF must be 3 MB or smaller")
     if not data.startswith(b"%PDF"): raise HTTPException(422, "Upload a PDF file")
@@ -260,7 +271,8 @@ def merged_file(ids: str = Query(..., description="Comma-separated plan ids"), d
 @router.get("/overview", summary="HM: week-by-week upload and approval status of every teacher's classes this year")
 def overview(db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
     year = current_academic_year(db)
-    today = monday(date.today())
+    # Up to the week being worked on (IST): on Saturday/Sunday the coming week is listed first
+    last = current_week()
     slots = (db.query(SubjectTeacherAssignment.teacher_id, AcademicClass.id, AcademicClass.code, SubjectTeacherAssignment.subject)
              .join(AcademicClass, AcademicClass.id == SubjectTeacherAssignment.class_id)
              .filter(SubjectTeacherAssignment.academic_year == year, AcademicClass.is_active.is_(True)).all())
@@ -269,7 +281,7 @@ def overview(db: Session = Depends(get_db), _: Account = Depends(require_roles("
     for p in db.query(LessonPlan).filter(LessonPlan.academic_year == year).all():
         by_week[p.week_start][(p.class_id, p.subject)] = p
     weeks = []
-    for w in reversed([w for w in weeks_now(db) if w <= today]):
+    for w in reversed([w for w in weeks_now(db) if w <= last]):
         plans = by_week.get(w, {})
         missing = [{"teacher_name": names.get(t), "class_code": code, "subject": subj} for t, cid, code, subj in slots if (cid, subj) not in plans]
         weeks.append({"week_start": w, "label": week_label(w), "expected": len(slots), "uploaded": len(plans),

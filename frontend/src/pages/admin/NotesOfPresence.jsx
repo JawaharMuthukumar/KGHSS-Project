@@ -145,7 +145,8 @@ function BulkDecide({ rows, onDone }) {
 
 /** Week-by-week: uploads vs expected (every subject teacher × class), approvals, and who hasn't uploaded. */
 function WeekByWeek() {
-  const { data, loading, error } = useApiResource("/lesson-plans/overview");
+  // live: refreshes on its own when teachers upload or the HM approves (and when the app comes back to the front)
+  const { data, loading, error } = useApiResource("/lesson-plans/overview", { live: "notes" });
   const [open, setOpen] = useState(null);
   const [printError, setPrintError] = useState("");
   if (error) return <Banner tone="error">{error.message}</Banner>;
@@ -227,7 +228,7 @@ function WeekByWeek() {
 
 /** Who hasn't sent a week's plan yet, teacher by teacher (default: this week). */
 function NotSent() {
-  const { data, loading, error } = useApiResource("/lesson-plans/overview");
+  const { data, loading, error } = useApiResource("/lesson-plans/overview", { live: "notes" });
   const [week, setWeek] = useState("");
   if (error) return <Banner tone="error">{error.message}</Banner>;
   if (loading || !data) return <ContentSkeleton rows={6} />;
@@ -247,7 +248,7 @@ function NotSent() {
           {data.weeks.map((x, i) => (
             <option key={x.week_start} value={x.week_start}>
               {x.label}
-              {i === 0 ? " (this week)" : ""}
+              {i === 0 ? " (current week)" : ""}
             </option>
           ))}
         </select>

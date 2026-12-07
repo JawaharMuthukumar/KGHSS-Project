@@ -115,6 +115,7 @@ export default function ResultPublish({ classCode, term }) {
             : `Students of ${classCode} will no longer see the ${term} results until you publish again.`
         }
         confirmLabel={confirm === "publish" ? (mode === "all" ? "Publish to all" : `Publish to ${picked.size}`) : "Yes, unpublish"}
+        cancelLabel="Cancel"
         confirmDisabled={confirm === "publish" && mode === "some" && picked.size === 0}
         danger={confirm === "unpublish"}
         busy={busy}

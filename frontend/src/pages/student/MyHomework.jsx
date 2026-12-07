@@ -70,6 +70,7 @@ function Section({ title, items, today, empty }) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-sm font-semibold text-navy">{h.subject}</span>
               <span className="text-xs text-navy/50">{h.teacher_name}</span>
+              {h.given_on === today && <Badge tone="success">New</Badge>}
               <span className="ml-auto">
                 {h.due_on === today ? (
                   <Badge tone="danger">Submit today</Badge>

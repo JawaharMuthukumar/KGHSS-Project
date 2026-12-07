@@ -135,7 +135,8 @@ class Homework(Base):
 
 
 class HomeworkFile(Base):
-    """An image or PDF attached to homework. Kept for 2 days only (free database plan): after that the file bytes are
+    """An image or PDF attached to homework. Kept until the day after the submit date, at least 2 days (free database
+    plan): after that the file bytes are
     deleted (removed_at set) — the homework text stays — and the teacher is told."""
     __tablename__ = "homework_files"
     id: Mapped[int] = mapped_column(primary_key=True)

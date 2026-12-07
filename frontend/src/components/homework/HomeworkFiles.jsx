@@ -9,7 +9,7 @@ export const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB
 
 /**
  * A homework's attached images / PDFs as chips: tap to view (inside the portal, never downloaded). Files are kept
- * 2 days; after that the chip says it was removed (the homework text stays).
+ * until the day after the submit date (at least 2 days); after that the chip says it was removed (the text stays).
  */
 export default function HomeworkFiles({ files }) {
   const toast = useToast();
@@ -32,7 +32,7 @@ export default function HomeworkFiles({ files }) {
       {files.map((f) =>
         f.removed ? (
           <span key={f.id} title={`Removed on ${formatDate(f.removed_at)}`} className="inline-flex items-center gap-1 text-[11px] text-navy/40 border border-dashed border-navy/15 rounded-full px-2.5 py-1">
-            <Icon name="ClipboardX" size={12} /> {f.name} · removed after 2 days
+            <Icon name="ClipboardX" size={12} /> {f.name} · removed after the submit date
           </span>
         ) : (
           <button

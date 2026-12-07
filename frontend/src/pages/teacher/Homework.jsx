@@ -187,7 +187,7 @@ export default function Homework() {
                   <Icon name={uploading ? "Loader2" : "Upload"} size={14} className={uploading ? "animate-spin" : ""} />
                   {uploading ? "Uploading…" : "Attach images / PDF"}
                 </button>
-                <span className="text-xs text-navy/45">Each file up to 2 MB · removed automatically after 2 days (the text stays)</span>
+                <span className="text-xs text-navy/45">Each file up to 2 MB · kept until the day after the submit date (the text stays)</span>
               </div>
               <input
                 ref={fileInput}

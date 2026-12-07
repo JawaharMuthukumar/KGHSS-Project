@@ -15,12 +15,18 @@ import { useAlerts } from "../../context/AlertsContext";
 import { certStatus } from "../../constants/certificates";
 import PinnedNotices from "../../components/portal/PinnedNotices";
 
+const NOTICE_DAYS = 7;
+// Server times are UTC without a zone mark
+const utc = (iso) => (/Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
 
 export default function StudentDashboard() {
   const { user } = useAuth();
   const { data, loading, error } = useApiResource("/dashboards/student", { live: ["certificates", "notices"] });
   const [average, setAverage] = useState(null);
   const { unreadByTeacher } = useAlerts();
+  // Only the last 7 days on the dashboard, so an old "submit tomorrow" notice doesn't look new (all are in View all)
+  const weekAgo = Date.now() - NOTICE_DAYS * 24 * 60 * 60 * 1000;
+  const recentNotices = (data?.notices || []).filter((n) => !n.created_at || new Date(utc(n.created_at)).getTime() >= weekAgo);
 
   useEffect(() => {
     if (!data?.student_id) return;
@@ -63,10 +69,12 @@ export default function StudentDashboard() {
             </Link>
           </div>
           <div className="flex flex-col gap-3">
-            {!loading && (data?.notices || []).length === 0 && (
-              <p className="text-sm text-navy/50">No notices yet.</p>
+            {!loading && recentNotices.length === 0 && (
+              <p className="text-sm text-navy/50">
+                {(data?.notices || []).length ? "No new notices this week. Older notices are in View all." : "No notices yet."}
+              </p>
             )}
-            {(data?.notices || []).map((notice) => (
+            {recentNotices.map((notice) => (
               <div key={notice.id} className="pb-3 border-b border-navy/6 last:border-0 last:pb-0">
                 <p className="text-sm font-semibold text-navy">{notice.title}</p>
                 <p className="text-xs text-navy/55 mt-0.5 line-clamp-2">{notice.body}</p>

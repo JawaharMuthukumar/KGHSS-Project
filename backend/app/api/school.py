@@ -1046,7 +1046,7 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
     elif account.role == "teacher":
         me = teacher_profile(db, account)
         homework = homework.filter(Homework.teacher_id == me.id)
-    # Homework files older than 2 days are removed (checked at most every 10 minutes); the teacher sees which ones went
+    # Homework files are removed the day after the submit date (at least 2 days; checked at most every 10 minutes); the teacher sees which ones went
     from app.api.homework import purge_old_files
     from app.models.entities import HomeworkFile
     purge_old_files(db)
@@ -1054,7 +1054,7 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
         for f in (db.query(HomeworkFile).filter(HomeworkFile.teacher_id == me.id, HomeworkFile.removed_at >= datetime.utcnow() - timedelta(days=2))
                   .order_by(HomeworkFile.removed_at.desc()).limit(10).all()):
             items.append({"key": f"homework-file-removed-{f.id}", "kind": "homework", "title": "Homework file removed",
-                          "detail": f"{f.name} (uploaded {f.created_at + timedelta(hours=5, minutes=30):%d/%m/%Y}) was removed after 2 days",
+                          "detail": f"{f.name} (uploaded {f.created_at + timedelta(hours=5, minutes=30):%d/%m/%Y}) was removed after the submit date",
                           "to": "/teacher/homework", "created_at": f.removed_at, "clear_on_visit": True})
     # Reminders: a teacher from 1 PM for today's periods still without homework; the HM from 3 PM with the day's total.
     from app.api.homework import HM_REMIND_HOUR, TEACHER_REMIND_HOUR, missing_today, now_ist

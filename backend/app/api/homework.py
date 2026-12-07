@@ -37,33 +37,58 @@ def out_many(db: Session, items: list[Homework]) -> list[dict]:
     codes = dict(db.query(AcademicClass.id, AcademicClass.code).filter(AcademicClass.id.in_({h.class_id for h in items})).all()) if items else {}
     names = teacher_names(db, {h.teacher_id for h in items})
     fids = {f for h in items for f in (h.file_ids or [])}
-    files = {f.id: file_out(f) for f in db.query(HomeworkFile).filter(HomeworkFile.id.in_(fids)).all()} if fids else {}
+    due = file_due_dates(db, fids)
+    files = {f.id: file_out(f, due.get(f.id)) for f in db.query(HomeworkFile).filter(HomeworkFile.id.in_(fids)).all()} if fids else {}
     return [{"id": h.id, "class_code": codes.get(h.class_id), "subject": h.subject, "teacher_id": h.teacher_id, "teacher_name": names.get(h.teacher_id),
              "given_on": h.given_on, "due_on": h.due_on, "details": h.details, "created_at": h.created_at, "updated_at": h.updated_at,
              "files": [files[f] for f in (h.file_ids or []) if f in files]} for h in items]
 
 
-# ---- attachments: images / PDFs, 2 MB each, kept 2 days ----
+# ---- attachments: images / PDFs, 2 MB each, kept until the day after the submit date (at least 2 days) ----
 
 MAX_FILE = 2 * 1024 * 1024
-KEEP = timedelta(days=2)
+KEEP = timedelta(days=2)  # minimum
+IST = timedelta(hours=5, minutes=30)
 FILE_TYPES = {"application/pdf": b"%PDF", "image/jpeg": b"\xff\xd8", "image/png": b"\x89PNG", "image/webp": b"RIFF"}
 
 
-def file_out(f: HomeworkFile) -> dict:
+def file_due_dates(db: Session, file_ids) -> dict[int, date]:
+    """Latest submit date of the homework each file is attached to (one file can be shared by several classes)."""
+    wanted = set(file_ids)
+    if not wanted: return {}
+    due: dict[int, date] = {}
+    since = today_ist() - timedelta(days=120)
+    for fids, due_on in db.query(Homework.file_ids, Homework.due_on).filter(Homework.file_ids.isnot(None), Homework.given_on >= since).all():
+        for fid in (fids or []):
+            if fid in wanted and (fid not in due or due_on > due[fid]): due[fid] = due_on
+    return due
+
+
+def file_expires_at(f: HomeworkFile, due_on: date | None) -> datetime | None:
+    """UTC time the file is removed: the end of the day after the submit date (IST), but never before 2 days.
+    E.g. given Friday, submit Monday → kept all of Tuesday."""
+    if not f.created_at: return None
+    keep = f.created_at + KEEP
+    if due_on: keep = max(keep, datetime.combine(due_on + timedelta(days=2), datetime.min.time()) - IST)
+    return keep
+
+
+def file_out(f: HomeworkFile, due_on: date | None = None) -> dict:
     return {"id": f.id, "name": f.name, "mime": f.mime, "size": f.size, "created_at": f.created_at, "removed": f.removed_at is not None,
-            "removed_at": f.removed_at, "expires_at": f.created_at + KEEP if f.created_at else None}
+            "removed_at": f.removed_at, "expires_at": file_expires_at(f, due_on)}
 
 
 _last_purge = [datetime.min]
 
 
 def purge_old_files(db: Session, force: bool = False) -> int:
-    """Delete the bytes of files older than 2 days (at most every 10 minutes); tell each teacher which files went."""
+    """Delete the bytes of files past their keep time (at most every 10 minutes); tell each teacher which files went."""
     now = datetime.utcnow()
     if not force and now - _last_purge[0] < timedelta(minutes=10): return 0
     _last_purge[0] = now
-    old = db.query(HomeworkFile).filter(HomeworkFile.removed_at.is_(None), HomeworkFile.created_at < now - KEEP).all()
+    candidates = db.query(HomeworkFile).filter(HomeworkFile.removed_at.is_(None), HomeworkFile.created_at < now - KEEP).all()
+    due = file_due_dates(db, (f.id for f in candidates))
+    old = [f for f in candidates if file_expires_at(f, due.get(f.id)) <= now]
     if not old: return 0
     by_teacher = defaultdict(list)
     for f in old:
@@ -73,7 +98,7 @@ def purge_old_files(db: Session, force: bool = False) -> int:
     for tid, fs in by_teacher.items():
         notify(db, [accounts.get(tid)], "Homework files removed",
                f"{len(fs)} file{'s' if len(fs) != 1 else ''} you uploaded on {fs[0].created_at + timedelta(hours=5, minutes=30):%d/%m/%Y} "
-               f"({', '.join(f.name for f in fs[:3])}{'…' if len(fs) > 3 else ''}) removed after 2 days. The homework text stays.",
+               f"({', '.join(f.name for f in fs[:3])}{'…' if len(fs) > 3 else ''}) removed after the submit date. The homework text stays.",
                "/teacher/homework", "homework-files")
     return len(old)
 
@@ -104,7 +129,7 @@ def expected_slots(db: Session, year: str, teacher_id: int | None = None, weekda
     return out
 
 
-@router.post("/files", status_code=201, summary="Teacher uploads an image or PDF (2 MB max) to attach to homework; kept 2 days")
+@router.post("/files", status_code=201, summary="Teacher uploads an image or PDF (2 MB max) to attach to homework; kept until the day after the submit date")
 async def upload_file(file: UploadFile = File(...), db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
     teacher = teacher_profile(db, account)
     data = await file.read(MAX_FILE + 1)
@@ -127,7 +152,7 @@ def get_file(file_id: int, db: Session = Depends(get_db), account: Account = Dep
         class_id = student_profile(db, account).class_id
         if not any(file_id in (h.file_ids or []) for h in db.query(Homework).filter_by(class_id=class_id, teacher_id=f.teacher_id).all()):
             raise HTTPException(403, "This file is not for your class")
-    if f.removed_at or f.data is None: raise HTTPException(410, "This file was removed after 2 days")
+    if f.removed_at or f.data is None: raise HTTPException(410, "This file was removed after the submit date")
     return Response(f.data, media_type=f.mime, headers={"Content-Disposition": f'inline; filename="{f.name}"', "Cache-Control": "private, max-age=3600"})
 
 

@@ -8,6 +8,7 @@ import { inputClass } from "../../components/portal/FormField";
 import { TableSkeleton } from "../../components/ui/Skeleton";
 import { useApiResource } from "../../hooks/useApiResource";
 import { addDays, dayLabel, isoDay } from "../../constants/homework";
+import DateInput from "../../components/portal/DateInput";
 import HomeworkFiles from "../../components/homework/HomeworkFiles";
 
 const STATUS = {
@@ -65,7 +66,7 @@ function DayCheck() {
         <button type="button" onClick={() => current && setDay(addDays(current, -1))} aria-label="Previous day" className="p-2 rounded-full bg-white border border-navy/10 text-navy hover:border-gold">
           <Icon name="ChevronLeft" size={16} />
         </button>
-        <input type="date" value={current} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} className={`${inputClass} !w-auto !py-2`} />
+        <DateInput inline value={current} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} className={`${inputClass} !w-auto !py-2`} aria-label="Day" />
         <button
           type="button"
           disabled={!current || !today || current >= today}
@@ -218,9 +219,9 @@ function TeacherWise() {
           </button>
         ))}
         <span className="flex items-center gap-1.5 text-xs text-navy/60">
-          <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} className={`${inputClass} !w-auto !py-1.5 text-xs`} />
+          <DateInput inline value={range.from} max={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} className={`${inputClass} !w-auto !py-1.5 text-xs`} aria-label="From" />
           to
-          <input type="date" value={range.to} min={range.from} max={todayStr} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} className={`${inputClass} !w-auto !py-1.5 text-xs`} />
+          <DateInput inline value={range.to} min={range.from} max={todayStr} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} className={`${inputClass} !w-auto !py-1.5 text-xs`} aria-label="To" />
         </span>
       </div>
 

@@ -11,6 +11,7 @@ import { useApiResource } from "../../hooks/useApiResource";
 import { useToast } from "../../components/ui/Toast";
 import { api, ApiError } from "../../lib/apiClient";
 import { addDays, dayLabel, nextSchoolDay, slotKey } from "../../constants/homework";
+import DateInput from "../../components/portal/DateInput";
 import HomeworkFiles, { kb } from "../../components/homework/HomeworkFiles";
 import { compressImage } from "../../lib/compressImage";
 
@@ -217,9 +218,8 @@ export default function Homework() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <FormField label="Given on" htmlFor="hw-given" required>
-                <input
+                <DateInput
                   id="hw-given"
-                  type="date"
                   value={given_on}
                   min={addDays(today, -7)}
                   max={today}
@@ -228,7 +228,7 @@ export default function Homework() {
                 />
               </FormField>
               <FormField label="Submit by" htmlFor="hw-due" required>
-                <input id="hw-due" type="date" value={due_on} min={given_on} onChange={(e) => setDueOn(e.target.value)} className={inputClass} />
+                <DateInput id="hw-due" value={due_on} min={given_on} onChange={(e) => setDueOn(e.target.value)} className={inputClass} />
               </FormField>
             </div>
             {error && <Banner tone="error">{error}</Banner>}
@@ -322,9 +322,9 @@ export default function Homework() {
                     <label className="text-xs text-navy/60" htmlFor={`due-${h.id}`}>
                       Submit by
                     </label>
-                    <input
+                    <DateInput
                       id={`due-${h.id}`}
-                      type="date"
+                      inline
                       value={editing.due_on}
                       min={h.given_on}
                       onChange={(e) => setEditing((x) => ({ ...x, due_on: e.target.value }))}

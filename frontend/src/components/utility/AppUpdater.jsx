@@ -1,22 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
+import { isChunkLoadError, reloadOnce } from "../../utils/chunkReload";
 
 /* global __BUILD_ID__ */
 const CHECK_EVERY_MS = 5 * 60 * 1000;
 const LONG_AWAY_MS = 30 * 60 * 1000;
-const RELOAD_KEY = "kghss.reloadedAt";
-
-/** Reload at most once a minute, so a broken deploy can never cause a reload loop. */
-function reloadOnce() {
-  try {
-    const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
-    if (Date.now() - last < 60 * 1000) return;
-    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-  } catch {
-    // storage blocked: still reload
-  }
-  window.location.reload();
-}
 
 async function newerBuildDeployed() {
   try {
@@ -47,6 +35,11 @@ export default function AppUpdater() {
       reloadOnce();
     };
     window.addEventListener("vite:preloadError", onPreloadError);
+    // A lazy page whose file is gone after a deploy fails as an unhandled import error (Vercel serves index.html)
+    const onRejection = (event) => {
+      if (isChunkLoadError(event.reason)) reloadOnce();
+    };
+    window.addEventListener("unhandledrejection", onRejection);
 
     const check = async () => {
       if (!updateReady.current && (await newerBuildDeployed())) updateReady.current = true;
@@ -65,6 +58,7 @@ export default function AppUpdater() {
     check();
     return () => {
       window.removeEventListener("vite:preloadError", onPreloadError);
+      window.removeEventListener("unhandledrejection", onRejection);
       document.removeEventListener("visibilitychange", onVisibility);
       clearInterval(timer);
     };

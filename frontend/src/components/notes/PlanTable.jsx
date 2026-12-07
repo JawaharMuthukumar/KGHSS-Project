@@ -39,7 +39,9 @@ export default function PlanTable({ plans, showTeacher = false, actions, bulkAct
     try {
       await fn();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not open the PDF. Please try again.");
+      console.error(err);
+      // The reason in brackets tells a screenshot what went wrong (network, viewer, …)
+      setError(err instanceof ApiError ? err.message : `Could not open the PDF. Please refresh the page and try again.${err?.message ? ` (${err.message})` : ""}`);
     } finally {
       setBusy(false);
     }

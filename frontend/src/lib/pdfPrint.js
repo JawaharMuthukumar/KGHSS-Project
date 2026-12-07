@@ -1,3 +1,4 @@
+import { loadChunk } from "../utils/chunkReload";
 /**
  * Print a PDF on a phone through the phone's own print screen (printer choice, copies, pages).
  * Mobile browsers can't show a PDF inside the page, so window.print() on a PDF tab gives no print dialog.
@@ -9,8 +10,8 @@ const STYLE_ID = "pdf-print-style";
 
 /** Every page of a PDF as a JPEG data URL (also used by the on-screen viewer, pdfViewer.js). `onPage(src, n, total)` fires as each is ready. */
 export async function renderPages(blob, { scale = 2, onPage } = {}) {
-  const pdfjs = await import("pdfjs-dist");
-  const { default: workerUrl } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  const pdfjs = await loadChunk(() => import("pdfjs-dist"));
+  const { default: workerUrl } = await loadChunk(() => import("pdfjs-dist/build/pdf.worker.min.mjs?url"));
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
   const pages = [];

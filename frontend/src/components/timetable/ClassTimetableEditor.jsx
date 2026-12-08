@@ -77,7 +77,8 @@ export default function ClassTimetableEditor({ classCode, canCombine = false, re
   const teachersFor = (subject) =>
     (assignments || [])
       .filter((a) => a.subject.toLowerCase() === (subject || "").trim().toLowerCase())
-      .map((a) => ({ id: a.teacher_id, name: a.teacher_name }));  const accentFor = (subject) => {
+      // A subject can be shared by several teachers (main one first); the HM picks who takes this period
+      .map((a) => ({ id: a.teacher_id, name: a.main === false ? a.teacher_name : `${a.teacher_name}${(assignments || []).some((x) => x.main === false && x.subject === a.subject) ? " (main)" : ""}` }));  const accentFor = (subject) => {
     const i = subjectOptions.findIndex((s) => s.toLowerCase() === subject.trim().toLowerCase());
     return ACCENTS[(i < 0 ? subjectOptions.length : i) % ACCENTS.length];
   };

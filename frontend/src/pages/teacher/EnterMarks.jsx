@@ -18,7 +18,8 @@ export default function EnterMarks() {
   // Periods like PET or Library have no marks, so only exam subjects are listed.
   const { data: schoolSubjects } = useApiResource("/subjects");
   const nonExam = new Set((schoolSubjects?.other_subjects || []).map((o) => o.name.toLowerCase()));
-  const pairs = (profile?.subject_classes || []).filter((p) => !nonExam.has(p.subject.toLowerCase()));
+  // Only the main teacher of a class + subject enters its marks (a teacher sharing its periods doesn't)
+  const pairs = (profile?.subject_classes || []).filter((p) => p.main !== false && !nonExam.has(p.subject.toLowerCase()));
   const [tab, setTab] = useState(null);
   const [version, setVersion] = useState(0); // remount the class grid after subject marks are accepted
   const active = tab || (classCode ? "class" : "subjects");

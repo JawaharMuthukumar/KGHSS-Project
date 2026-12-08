@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session, undefer
 from app.api.school import current_academic_year, get_class
 from app.core.database import get_db
 from app.core.dependencies import require_roles
-from app.models.entities import Account, AcademicClass, Homework, HomeworkFile, SubjectTeacherAssignment, Teacher, TimetableEntry
-from app.services.permissions import student_profile, teacher_profile
+from app.models.entities import Account, AcademicClass, Homework, HomeworkFile, Teacher, TimetableEntry
+from app.services.permissions import student_profile, subject_teacher_map, teacher_profile, teacher_subject_pairs, teaches_subject
 from app.services.push import notify, students_of
 from app.services.http import content_disposition
 
@@ -105,25 +105,22 @@ def purge_old_files(db: Session, force: bool = False) -> int:
 
 
 def teacher_slots(db: Session, teacher: Teacher, year: str) -> list[dict]:
-    """The class + subject pairs this teacher can give homework for (their academic subject assignments)."""
-    rows = (db.query(AcademicClass.code, AcademicClass.id, SubjectTeacherAssignment.subject)
-            .join(AcademicClass, AcademicClass.id == SubjectTeacherAssignment.class_id)
-            .filter(SubjectTeacherAssignment.teacher_id == teacher.id, SubjectTeacherAssignment.academic_year == year,
-                    AcademicClass.is_active.is_(True))
-            .order_by(AcademicClass.grade, AcademicClass.code, SubjectTeacherAssignment.subject).all())
-    return [{"class_code": code, "class_id": cid, "subject": subj} for code, cid, subj in rows if subj not in NO_HOMEWORK]
+    """The class + subject pairs this teacher can give homework for (main subjects and subjects shared with others)."""
+    return [{"class_code": c.code, "class_id": c.id, "subject": s} for c, s, _ in teacher_subject_pairs(db, teacher.id, year) if s not in NO_HOMEWORK]
 
 
 def expected_slots(db: Session, year: str, teacher_id: int | None = None, weekday: int | None = None) -> dict:
-    """weekday -> {(class_id, subject): {"periods": [..], "teacher_id": ..}} from the timetable. The subject teacher
-    assigned to that class + subject is the one expected to give the homework (else the timetable's teacher)."""
-    assigned = {(a.class_id, a.subject): a.teacher_id for a in db.query(SubjectTeacherAssignment).filter_by(academic_year=year).all()}
+    """weekday -> {(class_id, subject): {"periods": [..], "teacher_id": ..}} from the timetable. The teacher the HM gave
+    the period to is expected to give the homework when they teach that class + subject (a subject can be shared by
+    several teachers on different days); otherwise its main subject teacher, else the timetable's teacher."""
+    teachers = subject_teacher_map(db, year)
     out = defaultdict(dict)
     entries = db.query(TimetableEntry).filter_by(academic_year=year)
     if weekday is not None: entries = entries.filter(TimetableEntry.weekday == weekday)
     for e in entries.all():
         if not e.subject or e.subject in NO_HOMEWORK: continue
-        tid = assigned.get((e.class_id, e.subject)) or e.teacher_id
+        ids = teachers.get((e.class_id, e.subject), [])
+        tid = e.teacher_id if e.teacher_id in ids else (ids[0] if ids else e.teacher_id)
         if teacher_id is not None and tid != teacher_id: continue
         slot = out[e.weekday].setdefault((e.class_id, e.subject), {"periods": [], "teacher_id": tid})
         slot["periods"].append(e.period)
@@ -232,7 +229,7 @@ def give_homework(data: HomeworkIn, db: Session = Depends(get_db), account: Acco
     targets = []
     for s in {(x.class_code, x.subject): x for x in data.slots}.values():
         cls = get_class(db, s.class_code)
-        if s.subject in NO_HOMEWORK or not db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id, subject=s.subject, teacher_id=teacher.id, academic_year=year).first():
+        if s.subject in NO_HOMEWORK or not teaches_subject(db, teacher.id, cls.id, s.subject, year):
             raise HTTPException(403, f"You are not the {s.subject} teacher of {cls.code}")
         targets.append((cls, s.subject))
     # Attached files must be the teacher's own and not yet removed; one copy is shared by every class

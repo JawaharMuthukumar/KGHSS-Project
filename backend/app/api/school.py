@@ -15,7 +15,7 @@ from app.core.database import get_db
 from app.core.dependencies import current_account, require_roles
 from app.core.security import hash_password
 from app.api.auth import teachers_named
-from app.services.permissions import teacher_profile, student_profile, assigned_class, assigned_classes, is_class_teacher_of, can_access_class
+from app.services.permissions import teacher_profile, student_profile, assigned_class, assigned_classes, is_class_teacher_of, can_access_class, teacher_subject_pairs
 from app.services.permissions import require_teacher_class_scope
 from app.services.signoff import exam_signatures
 from app.services.mark_scheme import PUBLIC_EXAMS, class_scheme, mark_passed, subject_components, subjects_for_class, terms_for_grade, theory_pass_mark
@@ -27,7 +27,7 @@ from app.api.student_blocks import REASONS as BLOCK_REASONS, block_brief, log_bl
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
     Notice, CertificateRequest, LeaveRequest, ComplaintThread, ComplaintMessage, SchoolEvent, GalleryItem, ContactMessage,
-    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal, StudentBlock)
+    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal, StudentBlock, SubjectCoTeacher)
 from app.schemas.common import (ClassIn, ClassTeacherIn, SubjectTeacherIn, TeacherCreate, TeacherUpdate,
     StudentCreate, StudentUpdate, StudentSelfUpdate, MarksIn, AttendanceIn, TimetableIn, NoticeIn, NoticeUpdate, CertificateIn, DecisionIn,
     LeaveRequestIn, ComplaintMessageIn, EventIn, EventUpdate, GalleryIn, PublicContactIn)
@@ -235,20 +235,54 @@ def assign_subject_teacher(class_code: str, data: SubjectTeacherIn, db: Session 
     link = db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id, subject=data.subject, academic_year=cls.academic_year).first()
     if link: link.teacher_id = teacher.id
     else: db.add(SubjectTeacherAssignment(class_id=cls.id, teacher_id=teacher.id, subject=data.subject, academic_year=cls.academic_year))
+    # The new main teacher is no longer listed as an additional one
+    db.query(SubjectCoTeacher).filter_by(class_id=cls.id, subject=data.subject, teacher_id=teacher.id, academic_year=cls.academic_year).delete()
     db.commit(); return {"class_code": class_code, "subject": data.subject, "teacher_id": teacher.id}
 
 
-@router.get("/classes/{class_code}/subject-teachers")
+@router.get("/classes/{class_code}/subject-teachers", summary="Each subject's teachers: the main one (marks) first, then any teachers sharing its periods (main: false)")
 def get_subject_teachers(class_code: str, db: Session = Depends(get_db), _: Account = Depends(current_account)):
     cls = get_class(db, class_code)
-    return [{"subject": a.subject, "teacher_id": a.teacher_id, "teacher_name": db.get(Teacher, a.teacher_id).account.full_name} for a in db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id, academic_year=cls.academic_year).all()]
+    name = lambda tid: db.get(Teacher, tid).account.full_name
+    rows = [{"subject": a.subject, "teacher_id": a.teacher_id, "teacher_name": name(a.teacher_id), "main": True}
+            for a in db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id, academic_year=cls.academic_year).all()]
+    rows += [{"subject": a.subject, "teacher_id": a.teacher_id, "teacher_name": name(a.teacher_id), "main": False}
+             for a in db.query(SubjectCoTeacher).filter_by(class_id=cls.id, academic_year=cls.academic_year).order_by(SubjectCoTeacher.id).all()]
+    return rows
+
+
+class CoTeacherIn(BaseModel):
+    teacher_id: int
+
+
+@router.post("/classes/{class_code}/subject-teachers/{subject}/co-teachers", summary="HM: another teacher shares this subject's periods (no marks entry)")
+def add_co_teacher(class_code: str, subject: str, data: CoTeacherIn, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    cls = get_class(db, class_code); teacher = db.get(Teacher, data.teacher_id)
+    if not teacher: raise HTTPException(404, "Teacher not found")
+    main = db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id, subject=subject, academic_year=cls.academic_year).first()
+    if not main: raise HTTPException(422, f"Assign the main {subject} teacher first")
+    if main.teacher_id == teacher.id: raise HTTPException(409, "This teacher is already the main teacher")
+    if not db.query(SubjectCoTeacher).filter_by(class_id=cls.id, subject=subject, teacher_id=teacher.id, academic_year=cls.academic_year).first():
+        db.add(SubjectCoTeacher(class_id=cls.id, subject=subject, teacher_id=teacher.id, academic_year=cls.academic_year)); db.commit()
+    return get_subject_teachers(class_code, db, _)
+
+
+@router.delete("/classes/{class_code}/subject-teachers/{subject}/co-teachers/{teacher_id}", status_code=204, response_class=Response)
+def remove_co_teacher(class_code: str, subject: str, teacher_id: int, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    cls = get_class(db, class_code)
+    db.query(SubjectCoTeacher).filter_by(class_id=cls.id, subject=subject, teacher_id=teacher_id, academic_year=cls.academic_year).delete()
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.delete("/classes/{class_code}/subject-teachers/{subject}", status_code=204, response_class=Response)
 def remove_subject_teacher(class_code: str, subject: str, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    """Unassigning the subject also drops the teachers who shared it."""
     cls=get_class(db,class_code)
     link=db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id,subject=subject,academic_year=cls.academic_year).first()
-    if link: db.delete(link); db.commit()
+    if link: db.delete(link)
+    db.query(SubjectCoTeacher).filter_by(class_id=cls.id,subject=subject,academic_year=cls.academic_year).delete()
+    db.commit()
     return Response(status_code=204)
 
 
@@ -1726,12 +1760,11 @@ def teacher_dashboard(class_code: str | None = None, db: Session = Depends(get_d
     if cls:
         ids=[s.id for s in class_students(db,cls).all()]; count=len(ids)
         pending=db.query(func.count(CertificateRequest.id)).filter(CertificateRequest.student_id.in_(ids),CertificateRequest.status=="pending").scalar() if ids else 0
-    subject_rows=(db.query(SubjectTeacherAssignment,AcademicClass).join(AcademicClass,AcademicClass.id==SubjectTeacherAssignment.class_id)
-                  .filter(SubjectTeacherAssignment.teacher_id==teacher.id,SubjectTeacherAssignment.academic_year==AcademicClass.academic_year)
-                  .order_by(AcademicClass.grade,AcademicClass.code,SubjectTeacherAssignment.subject).all())
+    # Main subjects (marks entry) and subjects shared with another teacher (main: false — notices, homework, notes only)
+    subject_rows=teacher_subject_pairs(db,teacher.id,current_academic_year(db))
     return {"teacher_id":teacher.id,"full_name":account.full_name,"subject":teacher.subject,"class_code":cls.code if cls else None,
             "classes":[{"code":c.code,"grade":c.grade,"section":c.section,"group_name":c.group_name,"medium":c.medium,"strength":c.strength} for c in classes],
-            "subject_classes":[{"code":c.code,"subject":a.subject,"group_name":c.group_name,"medium":c.medium} for a,c in subject_rows],
+            "subject_classes":[{"code":c.code,"subject":s,"group_name":c.group_name,"medium":c.medium,"main":main} for c,s,main in subject_rows],
             "student_count":count,"strength":cls.strength if cls else None,"pending_certificate_requests":pending,"timetable":my_teacher_timetable(db,account)}
 
 
@@ -1744,9 +1777,11 @@ def student_dashboard(db: Session = Depends(get_db), account: Account = Depends(
     for link in db.query(ClassTeacherAssignment).filter_by(class_id=cls.id,academic_year=cls.academic_year).all():
         t=db.get(Teacher,link.teacher_id)
         if t: staff[t.id]={"teacher_id":t.id,"teacher_name":t.account.full_name,"subjects":[],"is_class_teacher":True}
-    for a in db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id,academic_year=cls.academic_year).order_by(SubjectTeacherAssignment.subject).all():
+    links=(db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id,academic_year=cls.academic_year).order_by(SubjectTeacherAssignment.subject).all()
+           +db.query(SubjectCoTeacher).filter_by(class_id=cls.id,academic_year=cls.academic_year).order_by(SubjectCoTeacher.subject).all())
+    for a in links:
         t=db.get(Teacher,a.teacher_id)
-        if not t: continue
+        if not t or a.subject in staff.get(t.id,{}).get("subjects",[]): continue
         entry=staff.setdefault(t.id,{"teacher_id":t.id,"teacher_name":t.account.full_name,"subjects":[],"is_class_teacher":False})
         entry["subjects"].append(a.subject)
     # Same subject order as the class's report card (Tamil, English, ...); unknown subjects go last.

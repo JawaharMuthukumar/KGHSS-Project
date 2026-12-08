@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session, undefer
 from app.api.school import current_academic_year, get_class
 from app.core.database import get_db
 from app.core.dependencies import require_roles
-from app.models.entities import Account, AcademicClass, LessonPlan, SubjectTeacherAssignment, Teacher
-from app.services.permissions import teacher_profile
+from app.models.entities import Account, AcademicClass, LessonPlan, Teacher
+from app.services.permissions import subject_teacher_map, teacher_profile, teacher_subject_pairs, teaches_subject
 from app.services.pdf_stamp import stamp_approval
 from app.api.signatures import hm_signature
 from app.services.academic_year import current_year, monday, year_weeks
@@ -71,12 +71,8 @@ def out_many(db: Session, plans: list[LessonPlan]) -> list[dict]:
 
 
 def teacher_slots(db: Session, teacher: Teacher, year: str) -> list[dict]:
-    """The class + subject pairs this teacher teaches this year (their subject-teacher assignments)."""
-    rows = (db.query(AcademicClass.code, AcademicClass.id, SubjectTeacherAssignment.subject)
-            .join(AcademicClass, AcademicClass.id == SubjectTeacherAssignment.class_id)
-            .filter(SubjectTeacherAssignment.teacher_id == teacher.id, SubjectTeacherAssignment.academic_year == year)
-            .order_by(AcademicClass.grade, AcademicClass.code, SubjectTeacherAssignment.subject).all())
-    return [{"class_code": code, "class_id": cid, "subject": subj} for code, cid, subj in rows]
+    """The class + subject pairs this teacher teaches this year (main subjects and subjects shared with others)."""
+    return [{"class_code": c.code, "class_id": c.id, "subject": s} for c, s, _ in teacher_subject_pairs(db, teacher.id, year)]
 
 
 def _filtered(db: Session, account: Account, year: str, teacher_id: int | None, class_code: str | None, subject: str | None,
@@ -128,7 +124,7 @@ async def upload_plan(slots: str = Form(..., description='Comma-separated "class
     targets = []
     for class_code, subject in pairs:
         cls = get_class(db, class_code)
-        if not db.query(SubjectTeacherAssignment).filter_by(class_id=cls.id, subject=subject, teacher_id=teacher.id, academic_year=year).first():
+        if not teaches_subject(db, teacher.id, cls.id, subject, year):
             raise HTTPException(403, f"You are not the {subject} teacher of {cls.code}")
         targets.append((cls, subject))
     week = monday(week_start)
@@ -140,12 +136,12 @@ async def upload_plan(slots: str = Form(..., description='Comma-separated "class
     try: PdfReader(BytesIO(data))
     except (PdfReadError, ValueError) as exc: raise HTTPException(422, "That PDF could not be read. Save it again as PDF and retry.") from exc
 
-    # Check every class first, so nothing is saved when one of them can't take the upload
+    # Check every class first, so nothing is saved when one of them can't take the upload. Each teacher has their own
+    # plan per class + subject + week (a subject shared by two teachers gets one from each).
     existing = {}
     for cls, subject in targets:
-        plan = db.query(LessonPlan).filter_by(class_id=cls.id, subject=subject, week_start=week).first()
+        plan = db.query(LessonPlan).filter_by(class_id=cls.id, subject=subject, week_start=week, teacher_id=teacher.id).first()
         if plan and plan.status == "approved": raise HTTPException(409, f"{cls.code} {subject}: this week's plan is already approved by the HM")
-        if plan and plan.teacher_id != teacher.id: raise HTTPException(409, f"{cls.code} {subject}: another teacher has uploaded this class's plan for that week")
         existing[(cls.id, subject)] = plan
     batch = str(uuid4()) if len(targets) > 1 else None
     now = datetime.utcnow(); saved = []
@@ -274,17 +270,17 @@ def overview(db: Session = Depends(get_db), _: Account = Depends(require_roles("
     year = current_academic_year(db)
     # Up to the week being worked on (IST): on Saturday/Sunday the coming week is listed first
     last = current_week()
-    slots = (db.query(SubjectTeacherAssignment.teacher_id, AcademicClass.id, AcademicClass.code, SubjectTeacherAssignment.subject)
-             .join(AcademicClass, AcademicClass.id == SubjectTeacherAssignment.class_id)
-             .filter(SubjectTeacherAssignment.academic_year == year, AcademicClass.is_active.is_(True)).all())
+    # Expected: one plan per teacher of each class + subject (a shared subject expects one from each of its teachers)
+    codes = dict(db.query(AcademicClass.id, AcademicClass.code).filter(AcademicClass.is_active.is_(True)).all())
+    slots = [(t, cid, codes[cid], subj) for (cid, subj), ids in subject_teacher_map(db, year).items() if cid in codes for t in ids]
     names = dict(db.query(Teacher.id, Account.full_name).join(Account, Account.id == Teacher.account_id).all())
     by_week = defaultdict(dict)
     for p in db.query(LessonPlan).filter(LessonPlan.academic_year == year).all():
-        by_week[p.week_start][(p.class_id, p.subject)] = p
+        by_week[p.week_start][(p.class_id, p.subject, p.teacher_id)] = p
     weeks = []
     for w in reversed([w for w in weeks_now(db) if w <= last]):
         plans = by_week.get(w, {})
-        missing = [{"teacher_name": names.get(t), "class_code": code, "subject": subj} for t, cid, code, subj in slots if (cid, subj) not in plans]
+        missing = [{"teacher_name": names.get(t), "class_code": code, "subject": subj} for t, cid, code, subj in slots if (cid, subj, t) not in plans]
         weeks.append({"week_start": w, "label": week_label(w), "expected": len(slots), "uploaded": len(plans),
                       "approved": sum(1 for p in plans.values() if p.status == "approved"),
                       "pending": sum(1 for p in plans.values() if p.status == "pending"),

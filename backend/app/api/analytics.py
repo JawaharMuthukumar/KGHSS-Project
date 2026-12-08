@@ -15,7 +15,7 @@ from app.core.database import get_db
 from app.core.dependencies import require_roles
 from app.models.entities import Account, AcademicClass, Assessment, Mark, Student, SubjectTeacherAssignment, Teacher
 from app.services.mark_scheme import ALL_TERMS, mark_passed, subjects_for_class, terms_for_grade
-from app.services.permissions import is_class_teacher_of, student_profile, teacher_profile
+from app.services.permissions import is_class_teacher_of, student_profile, teacher_profile, teacher_subject_pairs
 from app.services.publish import published_exams
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
@@ -292,6 +292,43 @@ def _subject_tip(subject: str, pct: float, change: float | None) -> str:
     return tip
 
 
+def _topper_gap(by_student: dict, me: int, term: str) -> dict | None:
+    """The student's marks beside the class's best in one exam, for motivation — the toppers' marks only, never names.
+    Total: the class first mark; per subject: that subject's top mark, the gap, and where closing it helps most."""
+    mine = {m.subject: m for m in by_student.get(me, [])}
+    if not mine: return None
+    total = lambda ms: sum(m.score for m in ms if not m.absent)
+    my_total = total(mine.values())
+    max_total = sum(m.maximum_score for m in mine.values())
+    top_total = max(total(ms) for ms in by_student.values())
+    subjects = []
+    for subj, m in mine.items():
+        written = [x.score for ms in by_student.values() for x in ms if x.subject == subj and not x.absent]
+        if not written: continue
+        top = max(written); score = None if m.absent else m.score
+        subjects.append({"subject": subj, "score": score, "top": top, "max": m.maximum_score,
+                         "gap": round(top - (score or 0), 1), "is_top": score is not None and score >= top})
+    subjects.sort(key=lambda s: -s["gap"])
+    gap = round(top_total - my_total, 1)
+    focus = [s for s in subjects if s["gap"] > 0][:2]
+    fmt = lambda v: f"{v:g}"
+    if gap <= 0:
+        msg = f"You have the class first mark in {term}! Keep revising every subject to stay on top."
+        if focus:
+            msg += " To stay first, catch up in " + " and ".join(f"{s['subject']} ({fmt(s['gap'])} marks behind its top mark)" for s in focus) + "."
+    else:
+        msg = f"The class first mark in {term} is {fmt(top_total)}/{fmt(max_total)}; you have {fmt(my_total)}. You need {fmt(gap)} more marks to reach it."
+        if focus:
+            parts = " and ".join(f"{s['subject']} ({fmt(s['gap'])} marks behind the top)" for s in focus)
+            msg += f" Your biggest gaps are {parts} — give these the most time this week."
+            half = sum(s["gap"] for s in focus) / 2
+            if half >= 1: msg += f" Closing even half of these gaps adds about {fmt(round(half))} marks to your total."
+    tops = [s["subject"] for s in subjects if s["is_top"]]
+    if tops and gap > 0: msg += f" You already have the top mark in {', '.join(tops)}. Well done!"
+    return {"term": term, "my_total": my_total, "top_total": top_total, "max_total": max_total, "gap": gap,
+            "is_first": gap <= 0, "subjects": subjects, "focus": [s["subject"] for s in focus], "message": msg}
+
+
 @router.get("/my-progress", summary="A student's own results across the year's exams, with per-subject improvement, tips and targets")
 def my_progress(db: Session = Depends(get_db), account: Account = Depends(require_roles("student"))):
     return student_progress(db, student_profile(db, account), published_only=True)
@@ -376,7 +413,8 @@ def student_progress(db: Session, student: Student, published_only: bool = False
                    "class_average": last["class_average"], "message": msg, "target": _target(last["percent"]),
                    "rank": last.get("rank"), "ranked_of": last.get("ranked_of"),
                    "strongest": {"subject": strongest["subject"], "percent": strongest["latest"]} if strongest else None,
-                   "weakest": {"subject": weakest["subject"], "percent": weakest["latest"]} if weakest else None}
+                   "weakest": {"subject": weakest["subject"], "percent": weakest["latest"]} if weakest else None,
+                   "topper": _topper_gap(per_student.get(last["term"], {}), student.id, last["term"])}
 
     return {"name": student.account.full_name, "class_code": cls.code, "academic_year": year, "exams": exams, "subjects": subjects, "overall": overall}
 
@@ -494,11 +532,9 @@ def teacher_allocation(db: Session = Depends(get_db), _: Account = Depends(requi
     teachers = (db.query(Teacher).join(Account, Account.id == Teacher.account_id).filter(Account.is_active.is_(True))
                 .order_by(Account.full_name).all())
     assign = defaultdict(list)
-    for tid, code, subj in (db.query(SubjectTeacherAssignment.teacher_id, AcademicClass.code, SubjectTeacherAssignment.subject)
-                            .join(AcademicClass, AcademicClass.id == SubjectTeacherAssignment.class_id)
-                            .filter(SubjectTeacherAssignment.academic_year == year, AcademicClass.is_active.is_(True))
-                            .order_by(AcademicClass.grade, AcademicClass.code).all()):
-        assign[tid].append((code, subj))
+    # Main subjects and subjects shared with another teacher both count as the teacher's classes
+    for t in teachers:
+        assign[t.id] = [(c.code, s) for c, s, _ in teacher_subject_pairs(db, t.id, year)]
     tts = _timetable(db, [t.id for t in teachers])
     rows = []
     for t in teachers:

@@ -98,7 +98,8 @@ class LessonPlan(Base):
     """'Notes of Lessons': a teacher's weekly lesson plan (PDF) for one class + subject, approved by the HM.
     The PDF bytes live in the DB (Render's disk is wiped on redeploy) and are deferred so lists never load them."""
     __tablename__ = "lesson_plans"
-    __table_args__ = (UniqueConstraint("class_id", "subject", "week_start"),)
+    # One plan per teacher: a subject shared by two teachers gets a plan from each
+    __table_args__ = (UniqueConstraint("class_id", "subject", "week_start", "teacher_id", name="lesson_plans_class_subject_week_teacher_key"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     teacher_id: Mapped[int] = mapped_column(ForeignKey("teachers.id", ondelete="CASCADE"), index=True)
     class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"), index=True)
@@ -216,6 +217,19 @@ class ClassTeacherAssignment(Base):
 class SubjectTeacherAssignment(Base):
     __tablename__ = "subject_teacher_assignments"
     __table_args__ = (UniqueConstraint("class_id", "subject", "academic_year"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"), index=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("teachers.id", ondelete="CASCADE"), index=True)
+    subject: Mapped[str] = mapped_column(String(100))
+    academic_year: Mapped[str] = mapped_column(String(9))
+
+
+class SubjectCoTeacher(Base):
+    """More teachers for a class + subject besides its main subject teacher (SubjectTeacherAssignment), e.g. 6A Tamil
+    taken by two teachers on different days. The HM gives each period to one of them in the timetable. Only the main
+    teacher enters marks; each teacher gives homework for their own periods and sends their own Notes of Lessons."""
+    __tablename__ = "subject_co_teachers"
+    __table_args__ = (UniqueConstraint("class_id", "subject", "teacher_id", "academic_year"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"), index=True)
     teacher_id: Mapped[int] = mapped_column(ForeignKey("teachers.id", ondelete="CASCADE"), index=True)

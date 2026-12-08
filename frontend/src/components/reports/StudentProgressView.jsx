@@ -34,6 +34,85 @@ function Panel({ title, subtitle, children }) {
   );
 }
 
+const num = (v) => (v == null ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 1 }));
+
+/**
+ * Motivation: the student's total and subject marks beside the class's best in the latest exam (marks only — the
+ * toppers are never named), with the subjects where closing the gap helps most.
+ */
+function TopperGap({ t }) {
+  const pct = t.top_total ? Math.min(100, Math.round((t.my_total * 100) / t.top_total)) : 0;
+  return (
+    <Card className="p-5 mb-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-heading font-bold text-navy text-sm flex items-center gap-1.5">
+          <Icon name="Trophy" size={16} className="text-gold-dark" /> {t.is_first ? "You have the class first mark!" : "Reach the class first mark"}
+        </h3>
+        <span className="text-xs text-navy/50">{t.term} · total marks</span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+        <div className="rounded-2xl bg-navy/[0.04] px-3 py-3">
+          <p className="text-xs text-navy/50">Your total</p>
+          <p className="text-2xl font-heading font-bold text-navy tabular-nums">{num(t.my_total)}</p>
+        </div>
+        <div className="rounded-2xl bg-gold/10 px-3 py-3">
+          <p className="text-xs text-navy/50">Class first mark</p>
+          <p className="text-2xl font-heading font-bold text-gold-dark tabular-nums">{num(t.top_total)}</p>
+        </div>
+        <div className={`rounded-2xl px-3 py-3 ${t.is_first ? "bg-emerald-50" : "bg-red-50"}`}>
+          <p className="text-xs text-navy/50">{t.is_first ? "You are" : "Marks to reach it"}</p>
+          <p className={`text-2xl font-heading font-bold tabular-nums ${t.is_first ? "text-emerald-700" : "text-red-600"}`}>{t.is_first ? "1st" : num(t.gap)}</p>
+        </div>
+      </div>
+      <div className="mt-3 h-2.5 rounded-full bg-navy/8 overflow-hidden" title={`${pct}% of the class first mark`}>
+        <div className="h-full rounded-full bg-[var(--viz-series-1)]" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="text-xs text-navy/50 mt-1">You have {pct}% of the class first mark (out of {num(t.max_total)}).</p>
+
+      <div className="mt-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-navy/45 mb-2">Subject wise — your mark vs the top mark in your class</p>
+        <div className="flex flex-col gap-2.5">
+          {t.subjects.map((s) => {
+            const focus = t.focus.includes(s.subject);
+            const mine = s.score == null ? 0 : Math.round((s.score * 100) / s.max);
+            const top = Math.round((s.top * 100) / s.max);
+            return (
+              <div key={s.subject} className={`rounded-xl px-3 py-2 ${focus ? "bg-red-50/60 border border-red-100" : ""}`}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span className="font-semibold text-navy min-w-[6.5rem]">{s.subject}</span>
+                  <span className="tabular-nums text-navy">
+                    {s.score == null ? "Absent" : num(s.score)} <span className="text-navy/45">/ top {num(s.top)}</span>
+                  </span>
+                  <span className="ml-auto text-xs font-semibold">
+                    {s.is_top ? (
+                      <span className="text-emerald-700">Top mark ★</span>
+                    ) : (
+                      <span className={focus ? "text-red-600" : "text-navy/60"}>
+                        {num(s.gap)} behind{focus ? " · focus" : ""}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="relative mt-1.5 h-2 rounded-full bg-navy/8">
+                  <div className="absolute inset-y-0 left-0 rounded-full bg-[var(--viz-series-1)]" style={{ width: `${mine}%` }} />
+                  <div className="absolute -top-0.5 h-3 w-0.5 bg-gold-dark" style={{ left: `calc(${top}% - 1px)` }} title={`Top mark ${num(s.top)}`} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-navy/45 mt-2">The gold line is the top mark in your class for that subject.</p>
+      </div>
+
+      <p className="mt-4 flex items-start gap-2 rounded-2xl bg-gold/10 px-4 py-3 text-sm text-navy">
+        <Icon name="Lightbulb" size={18} className="text-gold-dark shrink-0 mt-0.5" />
+        {t.message}
+      </p>
+    </Card>
+  );
+}
+
 /**
  * One student's progress (data from /reports/my-progress or /reports/student/{id}): overall result with change,
  * class rank and target, exam-to-exam line, subject improvement, mid-term / main-exam comparisons and tips.
@@ -85,6 +164,8 @@ export default function StudentProgressView({ data, meLabel = "My %" }) {
           </p>
         </Card>
       )}
+
+      {o?.topper && <TopperGap t={o.topper} />}
 
       <div className="grid lg:grid-cols-2 gap-5 mb-5">
         <Panel title="Exam to exam" subtitle="Your overall % and the class average across this year's exams">

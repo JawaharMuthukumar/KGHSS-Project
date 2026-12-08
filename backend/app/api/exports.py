@@ -10,7 +10,7 @@ from app.api.subject_marks import check_class_subject_term, teaches
 from app.core.database import get_db
 from app.core.dependencies import require_roles
 from app.models.entities import (Account, AcademicClass, AttendanceMonth, AttendanceRecord, ClassTeacherAssignment, Mark,
-    Student, SubjectTeacherAssignment, Teacher)
+    Student, SubjectCoTeacher, SubjectTeacherAssignment, Teacher)
 from app.services.mark_scheme import mark_passed, subject_components, subjects_for_class
 from app.services.permissions import can_access_class, teacher_profile
 from app.services.excel import table_xlsx
@@ -65,6 +65,8 @@ def export_teachers(db: Session = Depends(get_db), _: Account = Depends(require_
               if l.class_id in by_class and l.academic_year == by_class[l.class_id].academic_year]
         st = [f"{by_class[a.class_id].code} {a.subject}" for a in db.query(SubjectTeacherAssignment).filter_by(teacher_id=t.id)
               if a.class_id in by_class and a.academic_year == by_class[a.class_id].academic_year]
+        st += [f"{by_class[a.class_id].code} {a.subject} (shared)" for a in db.query(SubjectCoTeacher).filter_by(teacher_id=t.id)
+               if a.class_id in by_class and a.academic_year == by_class[a.class_id].academic_year]
         rows.append([t.account.full_name, t.employee_id, t.subject, t.phone, "Active" if t.account.is_active else "Inactive",
                      ", ".join(sorted(ct)), "; ".join(sorted(st))])
     return csv_file("teachers.csv", ["Name (login)", "Staff ID", "Main Subject", "Phone", "Status", "Class Teacher Of", "Subjects Taught"], rows)
@@ -86,8 +88,11 @@ def export_subject_teachers(db: Session = Depends(get_db), _: Account = Depends(
     for c in ordered_classes(db):
         for a in db.query(SubjectTeacherAssignment).filter_by(class_id=c.id, academic_year=c.academic_year).order_by(SubjectTeacherAssignment.subject):
             t = db.get(Teacher, a.teacher_id)
-            rows.append([c.code, a.subject, t.account.full_name if t else None, t.phone if t else None])
-    return csv_file("subject_teachers.csv", ["Class", "Subject", "Teacher", "Phone"], rows)
+            rows.append([c.code, a.subject, t.account.full_name if t else None, t.phone if t else None, "Main (marks)"])
+        for a in db.query(SubjectCoTeacher).filter_by(class_id=c.id, academic_year=c.academic_year).order_by(SubjectCoTeacher.subject):
+            t = db.get(Teacher, a.teacher_id)
+            rows.append([c.code, a.subject, t.account.full_name if t else None, t.phone if t else None, "Shares periods"])
+    return csv_file("subject_teachers.csv", ["Class", "Subject", "Teacher", "Phone", "Role"], rows)
 
 
 @router.get("/attendance.xlsx", summary="School attendance summary (HM), or one class's monthly attendance per student")

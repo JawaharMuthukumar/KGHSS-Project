@@ -117,6 +117,11 @@ def initialize_schema_and_reference_classes():
     # A teacher may now be class teacher of several classes; drop the old one-class-per-teacher constraint.
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE class_teacher_assignments DROP CONSTRAINT IF EXISTS class_teacher_assignments_teacher_id_academic_year_key"))
+    # A subject shared by two teachers gets a lesson plan from each: one plan per class + subject + week + teacher.
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE lesson_plans DROP CONSTRAINT IF EXISTS lesson_plans_class_id_subject_week_start_key"))
+        if not conn.execute(text("SELECT 1 FROM pg_constraint WHERE conname = 'lesson_plans_class_subject_week_teacher_key'")).first():
+            conn.execute(text("ALTER TABLE lesson_plans ADD CONSTRAINT lesson_plans_class_subject_week_teacher_key UNIQUE (class_id, subject, week_start, teacher_id)"))
 
     # (code, grade, section, group, medium, sanctioned strength) — from the school's 2026-27 class list.
     # In higher secondary the section implies the group, and a "1" suffix marks the English-medium section.

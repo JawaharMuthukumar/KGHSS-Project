@@ -4,12 +4,13 @@ Weeks run Monday–Friday and are identified by their Monday. The weeks follow t
 Academic Year page. Any number of plans can be merged into one PDF (e.g. three weeks, or the
 whole year) for printing or for the government report.
 """
+import hashlib
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from io import BytesIO
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from pypdf import PdfReader, PdfWriter
@@ -233,36 +234,55 @@ def _decide(db: Session, account: Account, plan: LessonPlan, data: DecisionIn, n
     plan.decided_by = account.id; plan.decided_at = now
 
 
-def _pdf_response(data: bytes, filename: str) -> StreamingResponse:
+def _pdf_response(data: bytes, filename: str, etag: str | None = None) -> StreamingResponse:
     # Teachers' file names are often Tamil, which a plain header can't carry (it crashed with "Failed to fetch")
-    return StreamingResponse(BytesIO(data), media_type="application/pdf", headers={"Content-Disposition": content_disposition(filename)})
+    headers = {"Content-Disposition": content_disposition(filename)}
+    if etag: headers.update({"ETag": etag, "Cache-Control": "private, no-cache"})
+    return StreamingResponse(BytesIO(data), media_type="application/pdf", headers=headers)
+
+
+def _etag(plans) -> str:
+    """Changes whenever any of these PDFs could have changed (re-upload, HM stamp) — worked out without loading them."""
+    key = "|".join(f"{p.id}:{p.uploaded_at}:{p.decided_at}:{p.file_size}:{p.status}" for p in plans)
+    return f'"{hashlib.sha1(key.encode()).hexdigest()}"'
+
+
+def _not_modified(request: Request, etag: str) -> bool:
+    """The browser already holds this exact PDF: answer 304 so the PDF isn't sent from the database again."""
+    return etag in [t.strip() for t in (request.headers.get("if-none-match") or "").split(",")]
 
 
 @router.get("/{plan_id}/file", summary="One lesson plan PDF")
-def plan_file(plan_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
-    plan = db.query(LessonPlan).options(undefer(LessonPlan.pdf)).filter(LessonPlan.id == _readable(db, account, plan_id).id).one()
-    return _pdf_response(plan.pdf, plan.file_name)
+def plan_file(plan_id: int, request: Request, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    plan = _readable(db, account, plan_id)
+    etag = _etag([plan])
+    if _not_modified(request, etag): return Response(status_code=304, headers={"ETag": etag})
+    pdf = db.query(LessonPlan.pdf).filter(LessonPlan.id == plan.id).scalar()
+    return _pdf_response(pdf, plan.file_name, etag)
 
 
 @router.get("/merged", summary="Several lesson plans merged into one PDF (oldest week first) for printing / submission")
-def merged_file(ids: str = Query(..., description="Comma-separated plan ids"), db: Session = Depends(get_db),
+def merged_file(request: Request, ids: str = Query(..., description="Comma-separated plan ids"), db: Session = Depends(get_db),
                 account: Account = Depends(require_roles("admin", "teacher"))):
     try: wanted = [int(x) for x in ids.split(",") if x.strip()]
     except ValueError as exc: raise HTTPException(422, "ids must be numbers") from exc
     if not wanted: raise HTTPException(422, "Choose at least one plan")
     if len(wanted) > 300: raise HTTPException(422, "Choose at most 300 plans at a time")
-    q = db.query(LessonPlan).options(undefer(LessonPlan.pdf)).filter(LessonPlan.id.in_(wanted))
+    q = db.query(LessonPlan).filter(LessonPlan.id.in_(wanted))
     if account.role == "teacher": q = q.filter(LessonPlan.teacher_id == teacher_profile(db, account).id)
     codes = dict(db.query(AcademicClass.id, AcademicClass.code).all())
     plans = sorted(q.all(), key=lambda p: (p.week_start, codes.get(p.class_id, ""), p.subject))
     if not plans: raise HTTPException(404, "No lesson plans found")
+    etag = _etag(plans)
+    if _not_modified(request, etag): return Response(status_code=304, headers={"ETag": etag})
+    pdfs = dict(db.query(LessonPlan.id, LessonPlan.pdf).filter(LessonPlan.id.in_([p.id for p in plans])).all())
     writer = PdfWriter()
     for p in plans:
-        try: writer.append(BytesIO(p.pdf), outline_item=f"{week_label(p.week_start)} · {codes.get(p.class_id)} {p.subject}")
+        try: writer.append(BytesIO(pdfs[p.id]), outline_item=f"{week_label(p.week_start)} · {codes.get(p.class_id)} {p.subject}")
         except (PdfReadError, ValueError): continue  # a damaged file never blocks the rest
     out = BytesIO(); writer.write(out)
     first, last = plans[0].week_start, plans[-1].week_start
-    return _pdf_response(out.getvalue(), f"Notes of Lessons {first:%d-%m-%Y} to {last + timedelta(days=4):%d-%m-%Y}.pdf")
+    return _pdf_response(out.getvalue(), f"Notes of Lessons {first:%d-%m-%Y} to {last + timedelta(days=4):%d-%m-%Y}.pdf", etag)
 
 
 @router.get("/overview", summary="HM: week-by-week upload and approval status of every teacher's classes this year")

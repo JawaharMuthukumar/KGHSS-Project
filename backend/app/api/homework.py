@@ -298,12 +298,29 @@ TEACHER_REMIND_HOUR = 13  # teachers are reminded from 1 PM (after most periods 
 HM_REMIND_HOUR = 15  # the HM is told how many were missed from 3 PM
 
 
+_EXPECTED_TTL = timedelta(minutes=10)
+_expected_cache: dict = {}
+
+
+def _expected_today(db: Session, year: str, teacher_id: int | None, weekday: int) -> dict:
+    """expected_slots for one day, kept 10 minutes: the alert poll asks for it every few seconds per open portal,
+    and reading the whole timetable each time was a large part of the database's outgoing data."""
+    key = (year, teacher_id, weekday)
+    hit = _expected_cache.get(key)
+    now = datetime.utcnow()
+    if hit and now - hit[0] < _EXPECTED_TTL: return hit[1]
+    value = expected_slots(db, year, teacher_id, weekday).get(weekday, {})
+    if len(_expected_cache) > 500: _expected_cache.clear()
+    _expected_cache[key] = (now, value)
+    return value
+
+
 def missing_today(db: Session, teacher_id: int | None = None) -> list[dict]:
     """Today's class + subject periods (Mon–Fri) still without homework: [{class_code, subject, teacher_id}]."""
     today = today_ist()
     if today.weekday() > 4: return []
     year = current_academic_year(db)
-    expected = expected_slots(db, year, teacher_id, today.weekday()).get(today.weekday(), {})
+    expected = _expected_today(db, year, teacher_id, today.weekday())
     if not expected: return []
     q = db.query(Homework.class_id, Homework.subject).filter_by(academic_year=year, given_on=today)
     if teacher_id is not None: q = q.filter(Homework.teacher_id == teacher_id)

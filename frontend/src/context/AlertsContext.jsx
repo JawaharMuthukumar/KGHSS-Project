@@ -6,7 +6,10 @@ import { useToast } from "../components/ui/Toast";
 /** Fired on window with `detail` = changed topics; useApiResource({ live }) listens for it. */
 export const LIVE_EVENT = "kghss:live";
 
-const POLL_MS = 10000;
+// Every 30 s while the portal tab is in front; nothing at all while it is in the background (database egress).
+const POLL_MS = 30000;
+// Coming back to the tab refreshes at once, but only if the last check is older than this (focus + visibility both fire)
+const RETURN_MIN_MS = 10000;
 const NOTICE_PATHS = { teacher: "/teacher/notices", student: "/student/notices" };
 
 const AlertsContext = createContext({ counts: {}, items: [], profileMissing: [], unreadNotices: 0, refresh: () => {} });
@@ -98,11 +101,16 @@ export function AlertsProvider({ role, username, children }) {
   }, [toast, noticePath, username]);
 
   useEffect(() => {
-    poll();
+    let last = 0;
+    const run = () => {
+      last = Date.now();
+      poll();
+    };
+    run();
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") poll();
+      if (document.visibilityState === "visible") run();
     }, POLL_MS);
-    const onVisible = () => document.visibilityState === "visible" && poll();
+    const onVisible = () => document.visibilityState === "visible" && Date.now() - last >= RETURN_MIN_MS && run();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {

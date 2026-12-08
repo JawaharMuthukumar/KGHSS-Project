@@ -83,6 +83,7 @@ def initialize_schema_and_reference_classes():
         ("assessments", "published_at", "TIMESTAMP"),
         ("assessments", "published_by", "INTEGER"),
         ("assessments", "published_students", "JSON"),
+        ("assessments", "marks_changed_at", "TIMESTAMP"),
         ("page_posts", "class_label", "VARCHAR(20)"),
         ("page_posts", "total_marks", "INTEGER"),
         ("page_post_images", "student_name", "VARCHAR(120)"),

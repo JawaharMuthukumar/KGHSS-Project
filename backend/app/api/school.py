@@ -23,6 +23,7 @@ from app.services.timetable import merge_combined
 from app.services.storage import storage_enabled, upload_image
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
 from app.services.publish import published_exams
+from app.services.marks_cache import load_marks
 from app.services.http import content_disposition
 from app.services.notice_files import (MAX_FILE as NOTICE_MAX_FILE, FILE_TYPES as NOTICE_FILE_TYPES, checked_file_ids as checked_notice_files,
     file_out as notice_file_out, files_for, purge_old_files as purge_notice_files)
@@ -431,6 +432,7 @@ def upsert_mark(db: Session, student_id: int, assessment: Assessment, subject: s
         mark = Mark(student_id=student_id, assessment_id=assessment.id, subject=subject); db.add(mark)
     mark.score, mark.maximum_score, mark.absent = cleaned["score"], cleaned["maximum"], cleaned["absent"]
     mark.components, mark.entered_by = cleaned["components"], account.id
+    assessment.marks_changed_at = datetime.utcnow()  # tells the marks cache to reload this exam
 
 
 def term_assessment(db: Session, cls: AcademicClass, term: str, create: bool = False) -> Assessment | None:
@@ -644,7 +646,7 @@ def build_report_cards(db: Session, cls: AcademicClass, only_student_id: int | N
     marks = defaultdict(lambda: defaultdict(dict))  # term -> student_id -> subject -> Mark
     if assessments:
         term_of = {a.id: t for t, a in assessments.items()}
-        for m in db.query(Mark).filter(Mark.assessment_id.in_(term_of)).all(): marks[term_of[m.assessment_id]][m.student_id][m.subject] = m
+        for m in load_marks(db, term_of): marks[term_of[m.assessment_id]][m.student_id][m.subject] = m  # cached
 
     def term_total(term, sid):
         sm = marks[term].get(sid)
@@ -1919,7 +1921,7 @@ def consolidated_report(term: str = Query(...), academic_year: str | None = None
     assess_ids = [a.id for a in assessments]
     assess_by_class = {a.class_id: a for a in assessments}
 
-    marks = db.query(Mark).filter(Mark.assessment_id.in_(assess_ids)).all()
+    marks = load_marks(db, assess_ids)  # cached
     if not marks: return empty
     by_student = defaultdict(list)
     for m in marks: by_student[m.student_id].append(m)

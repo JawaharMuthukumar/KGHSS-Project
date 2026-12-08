@@ -12,7 +12,8 @@ class Account(Base):
     username: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     role: Mapped[str] = mapped_column(String(20), index=True)
     full_name: Mapped[str] = mapped_column(String(160))
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # Deferred: every request loads the signed-in account, and the hash is only needed when a password is checked
+    password_hash: Mapped[str] = mapped_column(String(255), deferred=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # True while the account still uses a password someone else set (default/temporary); the portal reminds them to change it.
     password_is_default: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -260,6 +261,8 @@ class Assessment(Base):
     published_by: Mapped[int | None] = mapped_column(ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True)
     # Published to only these student ids; None = the whole class.
     published_students: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # When any of this exam's marks was last written (keeps the in-memory marks cache fresh, services/marks_cache.py)
+    marks_changed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

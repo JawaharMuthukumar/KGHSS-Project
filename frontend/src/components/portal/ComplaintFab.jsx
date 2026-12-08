@@ -17,11 +17,17 @@ export default function ComplaintFab() {
       .catch(() => {});
   };
 
+  // While the chat is open: new replies every 10 s, and nothing while the tab is in the background
   useEffect(() => {
     if (!open) return;
     load();
-    const interval = setInterval(load, 4000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => document.visibilityState === "visible" && load(), 10000);
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [open]);
 
   useEffect(() => {

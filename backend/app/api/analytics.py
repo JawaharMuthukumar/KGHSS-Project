@@ -17,6 +17,7 @@ from app.models.entities import Account, AcademicClass, Assessment, Mark, Studen
 from app.services.mark_scheme import ALL_TERMS, mark_passed, subjects_for_class, terms_for_grade
 from app.services.permissions import is_class_teacher_of, student_profile, teacher_profile, teacher_subject_pairs
 from app.services.publish import published_exams
+from app.services.marks_cache import load_marks
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
@@ -39,7 +40,7 @@ def _year_rows(db: Session, classes: list[AcademicClass], year: str) -> dict[str
     term_of = dict(db.query(Assessment.id, Assessment.term).filter(Assessment.class_id.in_(class_ids), Assessment.academic_year == year).all())
     if not term_of: return {}
     marks = defaultdict(lambda: defaultdict(list))  # term -> student_id -> [Mark]
-    for m in db.query(Mark).filter(Mark.assessment_id.in_(term_of.keys())).all():
+    for m in load_marks(db, term_of.keys()):  # cached: the whole year's marks are many rows
         marks[term_of[m.assessment_id]][m.student_id].append(m)
     code_of = {c.id: c.code for c in classes}
     # Plain columns only (no Account join per student): names are fetched later, just for the students listed.
@@ -342,7 +343,7 @@ def student_progress(db: Session, student: Student, published_only: bool = False
     exam_q = db.query(Assessment.id, Assessment.term).filter(Assessment.class_id == cls.id, Assessment.academic_year == year)
     if published_only: exam_q = exam_q.filter(Assessment.id.in_([a.id for a in published_exams(db, cls, student.id)] or [-1]))
     term_of = dict(exam_q.all())
-    marks = db.query(Mark).filter(Mark.assessment_id.in_(term_of.keys())).all() if term_of else []
+    marks = load_marks(db, term_of.keys())
 
     # Class averages (per exam overall, and per exam + subject), from every classmate's written marks
     per_student = defaultdict(lambda: defaultdict(list))  # term -> student -> [Mark]

@@ -23,11 +23,14 @@ from app.services.timetable import merge_combined
 from app.services.storage import storage_enabled, upload_image
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
 from app.services.publish import published_exams
+from app.services.http import content_disposition
+from app.services.notice_files import (MAX_FILE as NOTICE_MAX_FILE, FILE_TYPES as NOTICE_FILE_TYPES, checked_file_ids as checked_notice_files,
+    file_out as notice_file_out, files_for, purge_old_files as purge_notice_files)
 from app.api.student_blocks import REASONS as BLOCK_REASONS, block_brief, log_block, open_block, open_blocks_by_student, remove_student
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
     Notice, CertificateRequest, LeaveRequest, ComplaintThread, ComplaintMessage, SchoolEvent, GalleryItem, ContactMessage,
-    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal, StudentBlock, SubjectCoTeacher)
+    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal, NoticeFile, StudentBlock, SubjectCoTeacher)
 from app.schemas.common import (ClassIn, ClassTeacherIn, SubjectTeacherIn, TeacherCreate, TeacherUpdate,
     StudentCreate, StudentUpdate, StudentSelfUpdate, MarksIn, AttendanceIn, TimetableIn, NoticeIn, NoticeUpdate, CertificateIn, DecisionIn,
     LeaveRequestIn, ComplaintMessageIn, EventIn, EventUpdate, GalleryIn, PublicContactIn)
@@ -918,17 +921,20 @@ def notice_author(db: Session, notice: Notice, cache: dict | None = None) -> dic
     return info
 
 
-def notice_out(db: Session, notice: Notice, cache: dict | None = None) -> dict:
+def notice_out(db: Session, notice: Notice, cache: dict | None = None, files: dict | None = None) -> dict:
     cls = db.get(AcademicClass, notice.class_id) if notice.class_id else None
     recipient = db.get(Account, notice.recipient_id) if notice.recipient_id else None
+    files = files_for(db, [notice]) if files is None else files
     return {"id": notice.id, "title": notice.title, "body": notice.body, "audience": notice.audience, "class_id": notice.class_id,
             "recipient_name": recipient.full_name if recipient else None,
-            "class_code": cls.code if cls else None, "author_id": notice.author_id, "published": notice.published, "created_at": notice.created_at, **notice_author(db, notice, cache)}
+            "class_code": cls.code if cls else None, "author_id": notice.author_id, "published": notice.published, "created_at": notice.created_at,
+            "files": [files[i] for i in (notice.file_ids or []) if i in files], **notice_author(db, notice, cache)}
 
 
 def notices_out(db: Session, notices: list[Notice]) -> list[dict]:
     cache: dict = {}
-    return [notice_out(db, n, cache) for n in notices]
+    files = files_for(db, notices)
+    return [notice_out(db, n, cache, files) for n in notices]
 
 
 def visible_notices(db: Session, account: Account):
@@ -1086,6 +1092,7 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
     from app.api.homework import purge_old_files
     from app.models.entities import HomeworkFile
     purge_old_files(db)
+    purge_notice_files(db)  # notice attachments: only the files go after 5 days, the text stays
     if account.role == "teacher":
         for f in (db.query(HomeworkFile).filter(HomeworkFile.teacher_id == me.id, HomeworkFile.removed_at >= datetime.utcnow() - timedelta(days=2))
                   .order_by(HomeworkFile.removed_at.desc()).limit(10).all()):
@@ -1131,8 +1138,40 @@ def class_notices(class_code: str, db: Session = Depends(get_db), account: Accou
     return notices_out(db, db.query(Notice).filter_by(class_id=cls.id,published=True).order_by(Notice.created_at.desc()).all())
 
 
+@router.post("/notices/files", status_code=201, summary="HM / teacher uploads an image or PDF (2 MB max) to attach to a notice; kept 5 days")
+async def upload_notice_file(file: UploadFile = File(...), db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    data = await file.read(NOTICE_MAX_FILE + 1)
+    if len(data) > NOTICE_MAX_FILE: raise HTTPException(413, f"{file.filename}: each file must be 2 MB or smaller")
+    mime = next((m for m, magic in NOTICE_FILE_TYPES.items() if data.startswith(magic)), None)
+    if not mime: raise HTTPException(422, f"{file.filename}: only images (JPG, PNG, WEBP) and PDF files can be attached")
+    f = NoticeFile(account_id=account.id, name=(file.filename or "file")[:200], mime=mime, size=len(data), data=data)
+    db.add(f); db.commit(); db.refresh(f)
+    purge_notice_files(db)
+    return notice_file_out(f)
+
+
+@router.get("/notices/files/{file_id}", summary="A notice attachment — for whoever can read a notice it is attached to")
+def get_notice_file(file_id: int, db: Session = Depends(get_db), account: Account = Depends(current_account)):
+    from sqlalchemy.orm import undefer
+    f = db.query(NoticeFile).options(undefer(NoticeFile.data)).filter(NoticeFile.id == file_id).first()
+    if not f: raise HTTPException(404, "File not found")
+    if account.role != "admin" and f.account_id != account.id:
+        # Only through a notice this user may read (website notices never carry files)
+        readable = visible_notices(db, account).filter(Notice.file_ids.isnot(None)).all()
+        if account.role == "teacher":
+            # Teachers also read the class notices of classes they teach (e.g. another subject teacher's notice)
+            readable += [n for n in db.query(Notice).filter(Notice.published.is_(True), Notice.class_id.isnot(None), Notice.file_ids.isnot(None)).all()
+                         if file_id in (n.file_ids or []) and can_access_class(db, account, db.get(AcademicClass, n.class_id))]
+        if not any(file_id in (n.file_ids or []) for n in readable): raise HTTPException(403, "This file is not for you")
+    if f.removed_at or f.data is None: raise HTTPException(410, "This file was removed after 5 days (the notice text stays)")
+    return Response(f.data, media_type=f.mime, headers={"Content-Disposition": content_disposition(f.name), "Cache-Control": "private, max-age=3600"})
+
+
 @router.post("/notices", status_code=201)
 def create_notice(data: NoticeIn, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    file_ids = checked_notice_files(db, account, data.file_ids)
+    if file_ids and not data.targets and not data.teacher_ids and data.audience == "website":
+        raise HTTPException(422, "Files can't be attached to public website notices")
     if data.targets:
         # The same notice to several classes: one class notice each (checked first, so nothing is posted if one fails)
         targets = []
@@ -1143,7 +1182,7 @@ def create_notice(data: NoticeIn, db: Session = Depends(get_db), account: Accoun
         created = []
         for cls, subject in dict.fromkeys(targets):
             title = f"{subject}: {data.title}" if subject else data.title
-            notice = Notice(title=title, body=data.body, audience="class", class_id=cls.id, author_id=account.id)
+            notice = Notice(title=title, body=data.body, audience="class", class_id=cls.id, author_id=account.id, file_ids=file_ids)
             db.add(notice); created.append((cls, notice))
         db.commit()
         for cls, notice in created:
@@ -1154,7 +1193,7 @@ def create_notice(data: NoticeIn, db: Session = Depends(get_db), account: Accoun
         if account.role != "admin": raise HTTPException(403, "Only the HM can send notices to teachers")
         teachers = db.query(Teacher).filter(Teacher.id.in_(data.teacher_ids)).all()
         if len(teachers) != len(set(data.teacher_ids)): raise HTTPException(404, "A chosen teacher was not found")
-        created = [Notice(title=data.title, body=data.body, audience="teacher", recipient_id=t.account_id, author_id=account.id) for t in teachers]
+        created = [Notice(title=data.title, body=data.body, audience="teacher", recipient_id=t.account_id, author_id=account.id, file_ids=file_ids) for t in teachers]
         db.add_all(created); db.commit()
         for n in created:
             notify(db, [n.recipient_id], f"Notice from the HM · {n.title}", n.body, "/teacher/notices", f"notice-{n.id}")
@@ -1165,14 +1204,14 @@ def create_notice(data: NoticeIn, db: Session = Depends(get_db), account: Accoun
         if not cls: raise HTTPException(422,"Teachers must scope notices to a class")
         teacher_or_admin(account,db,cls)
         data.audience="class"
-    notice=Notice(title=data.title,body=data.body,audience=data.audience,class_id=cls.id if cls else None,author_id=account.id)
+    notice=Notice(title=data.title,body=data.body,audience=data.audience,class_id=cls.id if cls else None,author_id=account.id,file_ids=file_ids)
     db.add(notice); db.commit(); db.refresh(notice)
     # Phone notifications: a class notice to that class's students; the HM's notices to their audience
     if cls and data.audience in {"class","students","all"}: notify(db, students_of(db, cls.id), f"Notice · {notice.title}", notice.body, "/student/notices", f"notice-{notice.id}")
     elif not cls:
         if data.audience in {"all","students"}: notify(db, all_students(db), f"Notice · {notice.title}", notice.body, "/student/notices", f"notice-{notice.id}")
         if data.audience in {"all","teachers"}: notify(db, all_teachers(db), f"Notice from the HM · {notice.title}", notice.body, "/teacher/notices", f"notice-{notice.id}")
-    return notice
+    return notice_out(db, notice)
 
 
 @router.patch("/notices/{notice_id}")
@@ -1182,6 +1221,14 @@ def update_notice(notice_id: int, data: NoticeUpdate, db: Session = Depends(get_
     if account.role=="teacher" and (notice.author_id!=account.id or notice.audience!="class"):
         raise HTTPException(403,"Teachers may edit only their own class notices")
     values=data.model_dump(exclude_unset=True)
+    if "file_ids" in values:
+        # Files already on the notice stay allowed (the HM may edit a teacher's notice); new ones must be the editor's own
+        wanted=list(dict.fromkeys(values.pop("file_ids") or []))
+        kept=[i for i in wanted if i in (notice.file_ids or [])]
+        added=checked_notice_files(db,account,[i for i in wanted if i not in kept]) or []
+        if len(kept)+len(added)>3: raise HTTPException(422,"Attach at most 3 files to a notice")
+        if (kept or added) and (values.get("audience") or notice.audience)=="website": raise HTTPException(422,"Files can't be attached to public website notices")
+        notice.file_ids=(kept+added) or None
     class_code=values.pop("class_code",None)
     if class_code is not None:
         cls=get_class(db,class_code)
@@ -1191,7 +1238,7 @@ def update_notice(notice_id: int, data: NoticeUpdate, db: Session = Depends(get_
         if account.role=="teacher": values.pop("audience")
         elif values["audience"] not in {"website","all","students","teachers","class"}: raise HTTPException(422,"Invalid notice audience")
     for key,value in values.items(): setattr(notice,key,value)
-    db.commit(); db.refresh(notice); return notice
+    db.commit(); db.refresh(notice); return notice_out(db, notice)
 
 
 @router.delete("/notices/{notice_id}", status_code=204, response_class=Response)

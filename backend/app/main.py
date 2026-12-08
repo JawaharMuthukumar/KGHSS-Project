@@ -98,6 +98,7 @@ def initialize_schema_and_reference_classes():
         ("lesson_plans", "batch", "VARCHAR(36)"),
         ("homework", "file_ids", "JSON"),
         ("notices", "recipient_id", "INTEGER"),
+        ("notices", "file_ids", "JSON"),
         ("leave_requests", "forward_state", "VARCHAR(20)"),
         ("leave_requests", "teacher_remark", "TEXT"),
         ("leave_requests", "forwarded_at", "TIMESTAMP"),

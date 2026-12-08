@@ -154,6 +154,8 @@ class NoticeIn(BaseModel):
     targets: list[NoticeTarget] | None = Field(default=None, max_length=40)
     # HM only: particular teachers (Teacher ids) — each gets the notice privately
     teacher_ids: list[int] | None = Field(default=None, max_length=100)
+    # Uploaded notice files (POST /notices/files), at most 3; not for website notices
+    file_ids: list[int] | None = Field(default=None, max_length=3)
 
 
 class NoticeUpdate(BaseModel):
@@ -161,6 +163,7 @@ class NoticeUpdate(BaseModel):
     body: str | None = Field(default=None, min_length=1)
     audience: str | None = None
     class_code: str | None = None
+    file_ids: list[int] | None = Field(default=None, max_length=3)
 
 
 class CertificateIn(BaseModel):

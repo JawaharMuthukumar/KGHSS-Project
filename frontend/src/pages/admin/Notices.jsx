@@ -10,6 +10,7 @@ import { api, ApiError } from "../../lib/apiClient";
 import { formatDate } from "../../utils/formatDate";
 import { ContentSkeleton } from "../../components/ui/Skeleton";
 import NoticeAuthor from "../../components/portal/NoticeAuthor";
+import NoticeAttach, { NoticeFiles } from "../../components/notices/NoticeAttach";
 
 const audiences = [
   { value: "website", label: "Public Website" },
@@ -39,6 +40,8 @@ export default function AdminNotices() {
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [picked, setPicked] = useState([]); // class codes for "Selected classes"
+  const [files, setFiles] = useState([]); // attachments (portal notices only, never the public website)
+  const fileIds = form.audience === "website" ? undefined : files.map((f) => f.id);
   const toggleClass = (code) => setPicked((p) => (p.includes(code) ? p.filter((c) => c !== code) : [...p, code]));
 
   const handleSubmit = async (e) => {
@@ -50,19 +53,20 @@ export default function AdminNotices() {
     try {
       if (form.audience === "some_teachers") {
         // Only the ticked teachers see it (on their dashboard until they close it, plus a notification)
-        await api.post("/notices", { title: form.title, body: form.body, teacher_ids: pickedTeachers });
+        await api.post("/notices", { title: form.title, body: form.body, teacher_ids: pickedTeachers, file_ids: fileIds });
         setTab("teachers");
         setPickedTeachers([]);
       } else if (form.audience === "classes") {
         // One class notice per ticked class: only those classes' students get it
-        await api.post("/notices", { title: form.title, body: form.body, targets: picked.map((code) => ({ class_code: code })) });
+        await api.post("/notices", { title: form.title, body: form.body, targets: picked.map((code) => ({ class_code: code })), file_ids: fileIds });
         setTab("students");
         setPicked([]);
       } else {
-        await api.post("/notices", form);
+        await api.post("/notices", { ...form, file_ids: fileIds });
         setTab(tabFor(form.audience));
       }
       setForm({ title: "", body: "", audience: "website" });
+      setFiles([]);
       reload();
     } catch (err) {
       setSubmitError(err instanceof ApiError ? err.message : "Something went wrong.");
@@ -96,6 +100,7 @@ export default function AdminNotices() {
           {n.audience === "teacher" && <Badge tone="gold">To: {n.recipient_name}</Badge>}
         </div>
         <p className="text-sm text-navy/60 whitespace-pre-line">{n.body}</p>
+        <NoticeFiles files={n.files} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
           {n.audience === "class" && <NoticeAuthor notice={n} />}
           <p className="text-xs text-navy/40">{formatDate(n.created_at)}</p>
@@ -205,6 +210,11 @@ export default function AdminNotices() {
                 className={inputClass}
               />
             </FormField>
+            {form.audience === "website" ? (
+              <p className="text-xs text-navy/45">Files can be attached to portal notices only (not the public website).</p>
+            ) : (
+              <NoticeAttach files={files} onChange={setFiles} onError={setSubmitError} />
+            )}
             {submitError && <Banner tone="error">{submitError}</Banner>}
             <button
               type="submit"

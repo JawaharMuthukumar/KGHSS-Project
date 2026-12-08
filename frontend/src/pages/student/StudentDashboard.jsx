@@ -14,6 +14,7 @@ import NoticeAuthor from "../../components/portal/NoticeAuthor";
 import { useAlerts } from "../../context/AlertsContext";
 import { certStatus } from "../../constants/certificates";
 import PinnedNotices from "../../components/portal/PinnedNotices";
+import { NoticeFiles } from "../../components/notices/NoticeAttach";
 
 const NOTICE_DAYS = 7;
 const HOMEWORK_SHOWN = 5;
@@ -125,6 +126,7 @@ export default function StudentDashboard() {
               <div key={notice.id} className="pb-3 border-b border-navy/6 last:border-0 last:pb-0">
                 <p className="text-sm font-semibold text-navy">{notice.title}</p>
                 <p className="text-xs text-navy/55 mt-0.5 line-clamp-2">{notice.body}</p>
+                <NoticeFiles files={notice.files} />
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                   <NoticeAuthor notice={notice} />
                   <p className="text-xs text-navy/40">{formatDay(notice.created_at)}</p>

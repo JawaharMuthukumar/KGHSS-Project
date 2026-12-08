@@ -11,7 +11,7 @@ export const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB
  * A homework's attached images / PDFs as chips: tap to view (inside the portal, never downloaded). Files are kept
  * until the day after the submit date (at least 2 days); after that the chip says it was removed (the text stays).
  */
-export default function HomeworkFiles({ files }) {
+export default function HomeworkFiles({ files, basePath = "/homework/files", removedText = "removed after the submit date" }) {
   const toast = useToast();
   const [busy, setBusy] = useState(null);
   if (!files?.length) return null;
@@ -19,7 +19,7 @@ export default function HomeworkFiles({ files }) {
   const open = async (f) => {
     setBusy(f.id);
     try {
-      await viewFile(`/homework/files/${f.id}`, { name: f.name, mime: f.mime });
+      await viewFile(`${basePath}/${f.id}`, { name: f.name, mime: f.mime });
     } catch (err) {
       toast.error?.(err instanceof ApiError ? err.message : "Could not open the file.");
     } finally {
@@ -32,7 +32,7 @@ export default function HomeworkFiles({ files }) {
       {files.map((f) =>
         f.removed ? (
           <span key={f.id} title={`Removed on ${formatDate(f.removed_at)}`} className="inline-flex items-center gap-1 text-[11px] text-navy/40 border border-dashed border-navy/15 rounded-full px-2.5 py-1">
-            <Icon name="ClipboardX" size={12} /> {f.name} · removed after the submit date
+            <Icon name="ClipboardX" size={12} /> {f.name} · {removedText}
           </span>
         ) : (
           <button

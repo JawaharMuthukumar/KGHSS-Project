@@ -6,6 +6,7 @@ import { useApiResource } from "../../hooks/useApiResource";
 import { formatDay } from "../../utils/formatDate";
 import { ContentSkeleton } from "../../components/ui/Skeleton";
 import NoticeAuthor from "../../components/portal/NoticeAuthor";
+import { NoticeFiles } from "../../components/notices/NoticeAttach";
 
 export default function MyNotices() {
   const { data: notices, loading, error } = useApiResource("/portal/notices", { live: "notices" });
@@ -27,6 +28,7 @@ export default function MyNotices() {
                 <Badge tone="navy">{n.class_id ? "Class" : "School"}</Badge>
               </div>
               <p className="text-sm text-navy/60 whitespace-pre-line">{n.body}</p>
+              <NoticeFiles files={n.files} />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                 <NoticeAuthor notice={n} />
                 <p className="text-xs text-navy/40">{formatDay(n.created_at)}</p>

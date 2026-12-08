@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Icon from "../ui/Icon";
 import NoticeAuthor from "./NoticeAuthor";
+import { NoticeFiles } from "../notices/NoticeAttach";
 import { useApiResource } from "../../hooks/useApiResource";
 import { api } from "../../lib/apiClient";
 import { formatDay } from "../../utils/formatDate";
@@ -34,6 +35,7 @@ export default function PinnedNotices() {
             <p className="font-semibold text-navy text-sm">{n.title}</p>
           </div>
           <p className="text-sm text-navy/75 whitespace-pre-line">{n.body}</p>
+          <NoticeFiles files={n.files} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
             <NoticeAuthor notice={n} />
             <span className="text-xs text-navy/45">{formatDay(n.created_at)}</span>

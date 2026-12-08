@@ -323,6 +323,22 @@ class Notice(Base):
     recipient_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=True, index=True)
     published: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    # NoticeFile ids (images / PDFs, max 3); one upload can go with the same notice sent to several classes
+    file_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+
+class NoticeFile(Base):
+    """An image or PDF attached to a portal notice (e.g. an exam timetable). Kept 5 days: after that only the file
+    bytes are deleted (removed_at set) — the notice text stays. Never on public website notices."""
+    __tablename__ = "notice_files"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)  # who uploaded
+    name: Mapped[str] = mapped_column(String(200))
+    mime: Mapped[str] = mapped_column(String(60))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
 
 
 class NoticeDismissal(Base):

@@ -12,6 +12,7 @@ import { ContentSkeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import { useAlerts } from "../../context/AlertsContext";
 import NoticeAuthor from "../../components/portal/NoticeAuthor";
+import NoticeAttach, { NoticeFiles } from "../../components/notices/NoticeAttach";
 
 const classLabel = (c) => [c.code, c.group_name, c.medium].filter(Boolean).join(" · ");
 
@@ -107,6 +108,7 @@ function NoticeBoard({ classCode, subject, allTargets }) {
   const toggle = (key) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
   const { data: notices, loading, error, reload } = useApiResource(`/classes/${classCode}/notices`, { live: "notices" });
   const [form, setForm] = useState({ title: "", body: "" });
+  const [files, setFiles] = useState([]); // e.g. an exam timetable; removed after 5 days
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -121,8 +123,9 @@ function NoticeBoard({ classCode, subject, allTargets }) {
         const [code, subj] = k.split("|");
         return { class_code: code, subject: subj || null };
       });
-      await api.post("/notices", { title: form.title, body: form.body, targets });
+      await api.post("/notices", { title: form.title, body: form.body, targets, file_ids: files.map((f) => f.id) });
       setForm({ title: "", body: "" });
+      setFiles([]);
       reload();
       toast.success(`Notice sent to ${targets.map((t) => t.class_code).join(", ")} students`);
     } catch (err) {
@@ -179,6 +182,7 @@ function NoticeBoard({ classCode, subject, allTargets }) {
               className={inputClass}
             />
           </FormField>
+          <NoticeAttach files={files} onChange={setFiles} onError={setSubmitError} />
           {submitError && <Banner tone="error">{submitError}</Banner>}
           <button
             type="submit"
@@ -201,6 +205,7 @@ function NoticeBoard({ classCode, subject, allTargets }) {
               <div key={n.id} className="pb-3 border-b border-navy/6 last:border-0">
                 <p className="text-sm font-semibold text-navy">{n.title}</p>
                 <p className="text-sm text-navy/60 mt-0.5 whitespace-pre-line">{n.body}</p>
+                <NoticeFiles files={n.files} />
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                   <NoticeAuthor notice={n} />
                   <p className="text-xs text-navy/40">{formatDate(n.created_at)}</p>
@@ -229,6 +234,7 @@ function SchoolNotices() {
             <div key={n.id} className="pb-3 border-b border-navy/6 last:border-0">
               <p className="text-sm font-semibold text-navy">{n.title}</p>
               <p className="text-sm text-navy/60 mt-0.5 whitespace-pre-line">{n.body}</p>
+              <NoticeFiles files={n.files} />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                 <NoticeAuthor notice={n} />
                 <p className="text-xs text-navy/40">{formatDate(n.created_at)}</p>

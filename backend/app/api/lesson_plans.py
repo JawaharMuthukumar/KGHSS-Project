@@ -27,6 +27,7 @@ from app.api.signatures import hm_signature
 from app.services.academic_year import current_year, monday, year_weeks
 from app.services.push import admins, notify
 from app.services.http import content_disposition
+from app.services.versions import etag_for, not_modified
 
 router = APIRouter(prefix="/lesson-plans", tags=["Notes of Lessons"])
 
@@ -106,9 +107,11 @@ def setup(db: Session = Depends(get_db), account: Account = Depends(require_role
 
 
 @router.get("", summary="Lesson plans (teacher: their own; HM: everyone's), newest week first")
-def list_plans(teacher_id: int | None = None, class_code: str | None = None, subject: str | None = None,
+def list_plans(request: Request, response: Response, teacher_id: int | None = None, class_code: str | None = None, subject: str | None = None,
                week_from: date | None = None, week_to: date | None = None, status: str | None = Query(None, pattern="^(pending|approved|returned)$"),
                db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    etag = etag_for(db, account, ("notes", "accounts", "school"))
+    if not_modified(request, response, etag): return Response(status_code=304, headers={"ETag": etag})
     year = current_academic_year(db)
     plans = (_filtered(db, account, year, teacher_id, class_code, subject, week_from, week_to, status)
              .order_by(LessonPlan.week_start.desc(), LessonPlan.class_id, LessonPlan.subject).all())

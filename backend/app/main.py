@@ -26,6 +26,10 @@ from app.models import entities  # noqa: F401 - registers models with SQLAlchemy
 from app.models.entities import AcademicClass, OtherSubject, SubjectGroup
 from app.services.mark_scheme import GROUP_SUBJECTS, HSC_PRACTICAL_SUBJECTS
 from app.services.academic_year import current_year
+from app.services import versions
+
+# Change counters: every write raises its topic's number (see services/versions.py)
+versions.install()
 
 app = FastAPI(
     title=settings.app_name,
@@ -111,6 +115,8 @@ def initialize_schema_and_reference_classes():
         if column not in {c["name"] for c in inspector.get_columns(table)}:
             with engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type} NULL"))
+    with engine.begin() as conn:
+        versions.ensure_rows(conn)
     # Students from before promotions existed are all current students.
     with engine.begin() as conn:
         conn.execute(text("UPDATE students SET status = 'active' WHERE status IS NULL"))

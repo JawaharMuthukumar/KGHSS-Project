@@ -24,6 +24,14 @@ from app.services.storage import storage_enabled, upload_image
 from app.services.push import admins, all_students, all_teachers, class_teachers_of, notify, students_of
 from app.services.publish import published_exams
 from app.services.marks_cache import load_marks
+from app.services.versions import ALERT_TOPICS, CACHE_SECONDS as ALERTS_CACHE_SECONDS, etag_for, not_modified, read_versions
+from app.core.dependencies import bearer_scheme
+from app.core.security import decode_access_token
+from fastapi import Request
+from fastapi.security import HTTPAuthorizationCredentials
+from time import monotonic
+from types import SimpleNamespace
+import time
 from app.services.http import content_disposition
 from app.services.notice_files import (MAX_FILE as NOTICE_MAX_FILE, FILE_TYPES as NOTICE_FILE_TYPES, checked_file_ids as checked_notice_files,
     file_out as notice_file_out, files_for, purge_old_files as purge_notice_files)
@@ -292,7 +300,9 @@ def remove_subject_teacher(class_code: str, subject: str, db: Session = Depends(
 
 # Student records
 @router.get("/students")
-def list_students(class_code: str | None = None, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+def list_students(request: Request, response: Response, class_code: str | None = None, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    etag = etag_for(db, account, ("accounts", "blocks", "school"), class_code or "")
+    if not_modified(request, response, etag): return Response(status_code=304, headers={"ETag": etag})
     query = db.query(Student).filter(Student.status == "active")
     if class_code:
         cls = get_class(db, class_code)
@@ -951,8 +961,11 @@ def visible_notices(db: Session, account: Account):
 
 
 @router.get("/portal/notices/pinned", summary="Notices shown on the dashboard until the user closes them (last 7 days)")
-def pinned_notices(db: Session = Depends(get_db), account: Account = Depends(current_account)):
+def pinned_notices(request: Request, response: Response, db: Session = Depends(get_db), account: Account = Depends(current_account)):
     if account.role == "admin": return []
+    # Unchanged notices (and the same day, for the 7-day window) → the browser's copy is still right
+    etag = etag_for(db, account, ("notices", "accounts"), date.today().isoformat())
+    if not_modified(request, response, etag): return Response(status_code=304, headers={"ETag": etag})
     closed = db.query(NoticeDismissal.notice_id).filter(NoticeDismissal.account_id == account.id)
     q = (visible_notices(db, account).filter(Notice.created_at >= datetime.utcnow() - timedelta(days=7), Notice.id.notin_(closed),
                                              (Notice.author_id.is_(None)) | (Notice.author_id != account.id))
@@ -968,8 +981,10 @@ def dismiss_notice(notice_id: int, db: Session = Depends(get_db), account: Accou
 
 
 @router.get("/portal/notices")
-def portal_notices(db: Session = Depends(get_db), account: Account = Depends(current_account)):
+def portal_notices(request: Request, response: Response, db: Session = Depends(get_db), account: Account = Depends(current_account)):
     """Notices visible to the signed-in role and, for students, their class."""
+    etag = etag_for(db, account, ("notices", "accounts", "school"))
+    if not_modified(request, response, etag): return Response(status_code=304, headers={"ETag": etag})
     if account.role=="admin":
         query=db.query(Notice).filter_by(published=True)
     elif account.role=="teacher":
@@ -981,10 +996,56 @@ def portal_notices(db: Session = Depends(get_db), account: Account = Depends(cur
     return notices_out(db, query.order_by(Notice.created_at.desc()).all())
 
 
+# ---- The portal's "anything new?" check, polled every 30 s by every open tab ----
+# It reads the change counters (one tiny query) and answers from memory while nothing that matters to the user
+# changed; the full ~20-query answer is worked out only after a change, or every 10 minutes for time-based items.
+_alert_cache: dict[int, tuple] = {}    # account id -> (key, answer, saved at)
+_account_cache: dict[int, tuple] = {}  # account id -> (accounts counter, snapshot, saved at)
+
+
+def _alerts_account(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme), db: Session = Depends(get_db)):
+    """Like current_account, but the account (id, role, name) is reused while no account/student/teacher row changed:
+    a block, deactivation or role change raises the "accounts" counter and is seen at once."""
+    error = HTTPException(401, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"})
+    try:
+        payload = decode_access_token(credentials.credentials); account_id = int(payload.get("sub", ""))
+    except (ValueError, TypeError):
+        raise error
+    counters = read_versions(db)
+    now = monotonic()
+    hit = _account_cache.get(account_id)
+    if hit and hit[0] == counters.get("accounts") and now - hit[2] < ALERTS_CACHE_SECONDS:
+        snapshot = hit[1]
+    else:
+        acc = db.get(Account, account_id)
+        if not acc or not acc.is_active: raise error
+        snapshot = SimpleNamespace(id=acc.id, role=acc.role, full_name=acc.full_name, username=acc.username, is_active=True)
+        if len(_account_cache) > 5000: _account_cache.clear()
+        _account_cache[account_id] = (counters.get("accounts"), snapshot, now)
+    if snapshot.role != payload.get("role"): raise error
+    return snapshot, counters
+
+
 @router.get("/portal/alerts", summary="Badge counts, pending items and change markers for live portal updates (polled)")
-def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(current_account)):
+def portal_alerts(ctx=Depends(_alerts_account), db: Session = Depends(get_db)):
     """`versions` change whenever anything in that topic changes, so the client knows what to refresh.
     `items` are things waiting on this user; `notices` lists recent visible notice ids for unread badges."""
+    account, counters = ctx
+    if account.role not in ALERT_TOPICS: raise HTTPException(403, "Alerts not available for this role")
+    # Old homework / notice files are removed on their own clock (each checks at most every 10 minutes)
+    from app.api.homework import purge_old_files
+    purge_old_files(db); purge_notice_files(db)
+    now = monotonic()
+    key = (int(time.time() // 600),) + tuple(counters.get(t, 0) for t in ALERT_TOPICS[account.role])
+    hit = _alert_cache.get(account.id)
+    if hit and hit[0] == key and now - hit[2] < ALERTS_CACHE_SECONDS: return hit[1]
+    answer = _compute_alerts(db, account)
+    if len(_alert_cache) > 5000: _alert_cache.clear()
+    _alert_cache[account.id] = (key, answer, now)
+    return answer
+
+
+def _compute_alerts(db: Session, account) -> dict:
     def version(q, model, decided=True, extra=()):
         cols = [func.count(model.id), func.max(model.id)] + ([func.max(model.decided_at)] if decided else []) + [func.max(c) for c in extra]
         return ":".join(str(v) for v in q.with_entities(*cols).one())
@@ -1134,9 +1195,11 @@ def portal_alerts(db: Session = Depends(get_db), account: Account = Depends(curr
 
 
 @router.get("/classes/{class_code}/notices")
-def class_notices(class_code: str, db: Session = Depends(get_db), account: Account = Depends(current_account)):
+def class_notices(class_code: str, request: Request, response: Response, db: Session = Depends(get_db), account: Account = Depends(current_account)):
     cls=get_class(db,class_code)
     if not can_access_class(db,account,cls): raise HTTPException(403,"Class access denied")
+    etag = etag_for(db, account, ("notices", "accounts", "school"), class_code)
+    if not_modified(request, response, etag): return Response(status_code=304, headers={"ETag": etag})
     return notices_out(db, db.query(Notice).filter_by(class_id=cls.id,published=True).order_by(Notice.created_at.desc()).all())
 
 
@@ -1366,7 +1429,9 @@ def apply_leave(data: LeaveRequestIn, db: Session = Depends(get_db), account: Ac
 
 
 @router.get("/leave-requests", summary="scope=mine for own requests, scope=review for requests awaiting your decision, scope=forwarded (HM) for student leave class teachers sent for advice")
-def list_leave_requests(scope: str = Query("mine", pattern="^(mine|review|forwarded)$"), db: Session = Depends(get_db), account: Account = Depends(current_account)):
+def list_leave_requests(request: Request, response: Response, scope: str = Query("mine", pattern="^(mine|review|forwarded)$"), db: Session = Depends(get_db), account: Account = Depends(current_account)):
+    etag = etag_for(db, account, ("leave", "accounts", "school"), scope)
+    if not_modified(request, response, etag): return Response(status_code=304, headers={"ETag": etag})
     q = db.query(LeaveRequest)
     if scope == "mine" or account.role == "student":
         q = q.filter_by(applicant_id=account.id)

@@ -7,7 +7,7 @@ Dates are India dates (IST), whatever the server's clock zone.
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, undefer
 
@@ -18,6 +18,7 @@ from app.models.entities import Account, AcademicClass, Homework, HomeworkFile, 
 from app.services.permissions import student_profile, subject_teacher_map, teacher_profile, teacher_subject_pairs, teaches_subject
 from app.services.push import notify, students_of
 from app.services.http import content_disposition
+from app.services.versions import etag_for, not_modified
 
 router = APIRouter(prefix="/homework", tags=["Homework"])
 
@@ -204,7 +205,10 @@ def list_homework(class_code: str | None = None, subject: str | None = None, tea
 
 
 @router.get("/mine", summary="Student: their class's homework (given in the last two weeks, or not yet due)")
-def my_homework(db: Session = Depends(get_db), account: Account = Depends(require_roles("student"))):
+def my_homework(request: Request, response: Response, db: Session = Depends(get_db), account: Account = Depends(require_roles("student"))):
+    # Same homework (and the same day) → the browser's copy is still right
+    etag = etag_for(db, account, ("homework", "accounts"), today_ist().isoformat())
+    if not_modified(request, response, etag): return Response(status_code=304, headers={"ETag": etag})
     student = student_profile(db, account); today = today_ist()
     items = (db.query(Homework).filter(Homework.class_id == student.class_id,
                                        (Homework.given_on >= today - timedelta(days=14)) | (Homework.due_on >= today))

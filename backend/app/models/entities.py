@@ -6,6 +6,16 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
 
+class DataVersion(Base):
+    """A counter per kind of data (leave, notices, homework, …), raised in the same transaction as any write to it
+    (services/versions.py). The portal's frequent checks compare these few numbers and reuse their last answer when
+    nothing changed, instead of querying everything again (Supabase egress)."""
+    __tablename__ = "data_versions"
+    topic: Mapped[str] = mapped_column(String(30), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Account(Base):
     __tablename__ = "accounts"
     id: Mapped[int] = mapped_column(primary_key=True)

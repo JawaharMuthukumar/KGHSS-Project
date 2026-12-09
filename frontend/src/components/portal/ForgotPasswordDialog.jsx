@@ -5,6 +5,7 @@ import FormField, { inputClass } from "./FormField";
 import OtpInput from "./OtpInput";
 import { PasswordInput } from "./ChangePasswordDialog";
 import { api, ApiError } from "../../lib/apiClient";
+import Turnstile, { useTurnstile } from "../utility/Turnstile";
 
 /**
  * HM / teacher login page "Forgot password?": the code goes to the email saved on the account,
@@ -17,6 +18,7 @@ export default function ForgotPasswordDialog({ open, onClose, role, initialLogin
   const [form, setForm] = useState({ code: "", next: "", confirm: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const turnstile = useTurnstile(); // guards sending the email (first code and "send a new code")
 
   if (!open) return null;
 
@@ -40,12 +42,18 @@ export default function ForgotPasswordDialog({ open, onClose, role, initialLogin
     }
   };
 
-  const sendCode = () =>
-    run(async () => {
-      const res = await api.post("/auth/forgot-password", { login: login.trim(), role });
-      setSentTo(res.sent_to);
-      setStep("code");
+  const sendCode = () => {
+    if (!turnstile.ready) return setError("Please wait for the security check to finish.");
+    return run(async () => {
+      try {
+        const res = await api.post("/auth/forgot-password", { login: login.trim(), role, turnstile_token: turnstile.token || undefined });
+        setSentTo(res.sent_to);
+        setStep("code");
+      } finally {
+        turnstile.reset(); // each token works once
+      }
     });
+  };
 
   const submit = (e) => {
     e.preventDefault();
@@ -92,6 +100,7 @@ export default function ForgotPasswordDialog({ open, onClose, role, initialLogin
             />
           </FormField>
         )}
+        {step === "ask" && <Turnstile turnstile={turnstile} action="forgot-password" />}
 
         {step === "code" && (
           <>
@@ -104,7 +113,8 @@ export default function ForgotPasswordDialog({ open, onClose, role, initialLogin
             <FormField label="Confirm new password" htmlFor="fp-confirm" required>
               <PasswordInput id="fp-confirm" value={form.confirm} onChange={set("confirm")} autoComplete="new-password" />
             </FormField>
-            <button type="button" onClick={sendCode} disabled={busy} className="self-start text-sm font-semibold text-gold-dark hover:underline disabled:opacity-50">
+            <Turnstile turnstile={turnstile} action="forgot-password" />
+            <button type="button" onClick={sendCode} disabled={busy || !turnstile.ready} className="self-start text-sm font-semibold text-gold-dark hover:underline disabled:opacity-50">
               Didn't get it? Send a new code
             </button>
           </>
@@ -130,7 +140,7 @@ export default function ForgotPasswordDialog({ open, onClose, role, initialLogin
               </button>
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || (step === "ask" && !turnstile.ready)}
                 className="flex-1 py-2.5 rounded-full bg-gold text-navy-dark text-sm font-semibold hover:bg-gold-light transition-colors disabled:opacity-50"
               >
                 {busy ? "Please wait…" : step === "ask" ? "Send Code" : "Set Password"}

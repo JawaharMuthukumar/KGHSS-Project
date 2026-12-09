@@ -27,6 +27,7 @@ class LoginIn(BaseModel):
     class_code: str | None = None
     # The login page used; when given, only accounts of that role may sign in there.
     role: str | None = Field(default=None, pattern=r"^(admin|teacher|student)$")
+    turnstile_token: str | None = Field(default=None, max_length=4096)
 
 
 class TokenOut(BaseModel):
@@ -219,6 +220,7 @@ class PublicContactIn(BaseModel):
     phone: MobileNo = None
     subject: str | None = Field(default=None, max_length=200)
     message: str = Field(min_length=5, max_length=5000)
+    turnstile_token: str | None = Field(default=None, max_length=4096)
 
 
 class ChangeUsernameIn(BaseModel):
@@ -239,6 +241,8 @@ class ForgotPasswordIn(BaseModel):
     """HM / teacher login page "Forgot password?": login = Staff ID or (teachers) name."""
     login: str = Field(min_length=1, max_length=160)
     role: str = Field(pattern=r"^(admin|teacher)$")
+    # Only checked on /forgot-password (it sends the mail); /reset-password is guarded by the emailed code.
+    turnstile_token: str | None = Field(default=None, max_length=4096)
 
 
 class ResetPasswordIn(ForgotPasswordIn):

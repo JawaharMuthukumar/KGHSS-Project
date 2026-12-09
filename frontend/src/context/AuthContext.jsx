@@ -64,12 +64,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   // `role` is the login page being used (admin / teacher / student): the server refuses an account of another role.
-  const login = async ({ username, password, classCode, role }) => {
+  const login = async ({ username, password, classCode, role, turnstileToken }) => {
     const data = await api.post("/auth/login", {
       username,
       password,
       class_code: classCode || undefined,
       role: role || undefined,
+      turnstile_token: turnstileToken || undefined,
     });
     authStorage.setItem(TOKEN_KEY, data.access_token);
     authStorage.setItem(USER_KEY, JSON.stringify(data.user));

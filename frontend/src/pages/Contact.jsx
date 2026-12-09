@@ -5,6 +5,7 @@ import Reveal from "../components/ui/Reveal";
 import Icon from "../components/ui/Icon";
 import Button from "../components/ui/Button";
 import SEO from "../components/utility/SEO";
+import Turnstile, { useTurnstile } from "../components/utility/Turnstile";
 import { schoolInfo } from "../data/schoolData";
 import { mobileInputProps } from "../utils/mobile";
 import { api, ApiError } from "../lib/apiClient";
@@ -16,12 +17,14 @@ export default function Contact() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const turnstile = useTurnstile();
   const { contact, location } = schoolInfo;
 
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!turnstile.ready) return setError("Please wait for the security check to finish.");
     setError("");
     setSubmitting(true);
     try {
@@ -31,12 +34,14 @@ export default function Contact() {
         phone: form.phone || undefined,
         subject: form.subject || undefined,
         message: form.message,
+        turnstile_token: turnstile.token || undefined,
       });
       setSubmitted(true);
       setForm(initialForm);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not send your message. Please try again.");
     } finally {
+      turnstile.reset(); // each token works once (also before "Send another message")
       setSubmitting(false);
     }
   };
@@ -134,13 +139,14 @@ export default function Contact() {
                     className="w-full px-4 py-3 rounded-xl border border-navy/12 text-sm focus:border-gold outline-none resize-none"
                   />
                 </div>
+                <Turnstile turnstile={turnstile} action="contact" className="sm:col-span-2" />
                 {error && (
                   <p className="sm:col-span-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5">
                     {error}
                   </p>
                 )}
                 <div className="sm:col-span-2 flex items-center justify-end gap-4 flex-wrap">
-                  <Button type="submit" disabled={submitting}>
+                  <Button type="submit" disabled={submitting || !turnstile.ready}>
                     {submitting ? "Sending…" : "Send Message"}
                   </Button>
                 </div>

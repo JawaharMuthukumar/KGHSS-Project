@@ -11,12 +11,13 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import current_account, require_roles
 from app.core.security import create_access_token, hash_password, verify_password
-from app.models.entities import Account, EmailOtp
+from app.models.entities import Account, EmailOtp, LoginLock
 from app.models.entities import Student
 from app.schemas.common import (
     ChangePasswordIn, ChangeUsernameIn, EmailCodeIn, EmailVerifyIn, ForgotPasswordIn, LoginIn, ResetPasswordIn, TokenOut,
 )
 from app.services.mailer import email_enabled, send_mail
+from app.services.turnstile import require_human
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -32,8 +33,46 @@ def teachers_named(db: Session, name: str) -> list[Account]:
     return [a for a in db.query(Account).filter_by(role="teacher", is_active=True) if normalize_name(a.full_name) == wanted]
 
 
+LOCK_AFTER = 3  # wrong passwords in a row
+LOCK_MINUTES = 10
+
+
+def _locked_message(until: datetime) -> str:
+    minutes = max(1, -(-int((until - datetime.utcnow()).total_seconds()) // 60))
+    return f"Too many wrong passwords. This account is locked — try again in {minutes} minute{'s' if minutes != 1 else ''}."
+
+
+def _check_not_locked(db: Session, account: Account) -> None:
+    lock = db.get(LoginLock, account.id)
+    if lock and lock.locked_until and datetime.utcnow() < lock.locked_until:
+        raise HTTPException(status_code=429, detail=_locked_message(lock.locked_until))
+
+
+def _wrong_password(db: Session, account: Account) -> None:
+    """Count a wrong password; the 3rd in a row locks the account for 10 minutes."""
+    now = datetime.utcnow()
+    lock = db.get(LoginLock, account.id) or LoginLock(account_id=account.id, failed=0)
+    if lock.locked_until and now >= lock.locked_until:
+        lock.failed, lock.locked_until = 0, None
+    lock.failed = (lock.failed or 0) + 1
+    if lock.failed >= LOCK_AFTER:
+        lock.failed, lock.locked_until = 0, now + timedelta(minutes=LOCK_MINUTES)
+    db.add(lock)
+    db.commit()
+    if lock.locked_until:
+        raise HTTPException(status_code=429, detail=_locked_message(lock.locked_until))
+    left = LOCK_AFTER - lock.failed
+    raise HTTPException(status_code=401, detail=f"Invalid username or password. {left} tr{'y' if left == 1 else 'ies'} left before the account is locked for {LOCK_MINUTES} minutes.")
+
+
+def clear_login_lock(db: Session, account: Account) -> None:
+    """Right password or a password reset: start counting from zero (caller commits)."""
+    db.query(LoginLock).filter_by(account_id=account.id).delete()
+
+
 @router.post("/login", response_model=TokenOut, summary="Sign in and receive a JWT")
 def login(data: LoginIn, db: Session = Depends(get_db)):
+    require_human(data.turnstile_token)
     # Postgres compares case-sensitively (MySQL did not), so keep logins case-insensitive explicitly.
     login_id = data.username.strip()
     account = db.query(Account).filter(func.lower(Account.username) == login_id.lower()).first()
@@ -47,8 +86,15 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
         # Students may also sign in with their admission number, which is shorter than the register number.
         student = db.query(Student).filter(func.lower(Student.admission_no) == login_id.lower()).first()
         account = student.account if student else None
-    if not account or not verify_password(data.password, account.password_hash):
+    if not account:
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    # While locked even the right password is refused, so guessing can't continue.
+    _check_not_locked(db, account)
+    if not verify_password(data.password, account.password_hash):
+        _wrong_password(db, account)
+    if db.get(LoginLock, account.id):
+        clear_login_lock(db, account)
+        db.commit()
     if not account.is_active:
         # Only after the right password, so the message never tells strangers which logins exist.
         from app.api.student_blocks import BLOCKED_LOGIN_MESSAGE, is_login_blocked
@@ -185,7 +231,8 @@ def _staff_account(db: Session, login_id: str, role: str) -> Account:
 
 @router.post("/forgot-password", summary="HM / teacher: email a code to reset a forgotten password")
 def forgot_password(data: ForgotPasswordIn, db: Session = Depends(get_db)):
-    account = _staff_account(db, data.login, data.role)
+    require_human(data.turnstile_token)
+    account =_staff_account(db, data.login, data.role)
     if not account.email:
         help_ = "Please contact the HM." if data.role == "teacher" else "Please contact the portal support."
         raise HTTPException(status_code=400, detail=f"No email is saved for this account. {help_}")
@@ -200,6 +247,7 @@ def reset_password(data: ResetPasswordIn, db: Session = Depends(get_db)):
     otp.used_at = datetime.utcnow()
     account.password_hash = hash_password(data.new_password)
     account.password_is_default = False
+    clear_login_lock(db, account)  # a locked-out HM / teacher can sign in again straight after resetting
     db.commit()
     return {"changed": True}
 

@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import Container from "../components/ui/Container";
 import Icon from "../components/ui/Icon";
 import SEO from "../components/utility/SEO";
+import Turnstile, { useTurnstile } from "../components/utility/Turnstile";
 import { useAuth } from "../context/AuthContext";
 import { afterLoginPath } from "../lib/loginRedirect";
 import { api, ApiError } from "../lib/apiClient";
@@ -117,11 +118,13 @@ function SignInCard({ classInfo, onBack }) {
   const [form, setForm] = useState({ register: "", password: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const turnstile = useTurnstile();
 
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!turnstile.ready) return setError("Please wait for the security check to finish.");
     setError("");
     setSubmitting(true);
     try {
@@ -130,10 +133,12 @@ function SignInCard({ classInfo, onBack }) {
         password: form.password,
         classCode: classInfo.code,
         role: "student",
+        turnstileToken: turnstile.token,
       });
       navigate(afterLoginPath(location.state, user), { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+      turnstile.reset(); // each token works once
     } finally {
       setSubmitting(false);
     }
@@ -212,6 +217,8 @@ function SignInCard({ classInfo, onBack }) {
             </div>
           </div>
 
+          <Turnstile turnstile={turnstile} theme="dark" action="login-student" />
+
           {error && (
             <p className="flex items-center gap-1.5 text-xs text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
               <Icon name="CircleAlert" size={14} />
@@ -221,7 +228,7 @@ function SignInCard({ classInfo, onBack }) {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || !turnstile.ready}
             className="flex items-center justify-center gap-2 bg-gold text-navy-dark font-semibold text-sm py-3.5 rounded-full hover:bg-gold-light transition-colors mt-1 disabled:opacity-60"
           >
             {submitting ? <Icon name="Loader2" size={16} className="animate-spin" /> : <Icon name="ArrowRight" size={16} />}

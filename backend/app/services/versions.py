@@ -33,7 +33,7 @@ TABLE_TOPICS = {
     "attendance_months": "attendance", "attendance_records": "attendance",
     "complaint_threads": "complaints", "complaint_messages": "complaints",
 }
-IGNORED = {"data_versions", "push_subscriptions", "email_otps"}
+IGNORED = {"data_versions", "push_subscriptions", "email_otps", "login_locks"}
 TOPICS = sorted(set(TABLE_TOPICS.values()) | {"other"})
 
 # What the portal's alert check depends on, by role (marks / attendance never appear in alerts)

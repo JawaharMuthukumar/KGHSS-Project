@@ -32,6 +32,15 @@ class Account(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class LoginLock(Base):
+    """Wrong-password count per account; 3 in a row lock its sign-in for 10 minutes (kept out of `accounts` so a
+    failed login doesn't touch that table and its change counter)."""
+    __tablename__ = "login_locks"
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class EmailOtp(Base):
     """A one-time code mailed to an account: purpose "reset" (forgot password) or "verify" (adding an email).
     Only a hash of the code is kept; each code expires, allows a few tries and works once."""

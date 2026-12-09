@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     gmail_client_secret: str = ""
     gmail_refresh_token: str = ""
     gmail_sender: str = ""
+    # Cloudflare Turnstile secret key (login / forgot-password / contact bot check); blank = check off
+    turnstile_secret_key: str = ""
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
 
     @property

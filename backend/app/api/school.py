@@ -33,6 +33,7 @@ from time import monotonic
 from types import SimpleNamespace
 import time
 from app.services.http import content_disposition
+from app.services.turnstile import require_human
 from app.services.notice_files import (MAX_FILE as NOTICE_MAX_FILE, FILE_TYPES as NOTICE_FILE_TYPES, checked_file_ids as checked_notice_files,
     file_out as notice_file_out, files_for, purge_old_files as purge_notice_files)
 from app.api.student_blocks import REASONS as BLOCK_REASONS, block_brief, log_block, open_block, open_blocks_by_student, remove_student
@@ -1923,6 +1924,7 @@ def update_my_student_profile(data: StudentSelfUpdate, db: Session = Depends(get
 
 @router.post("/public/contact", status_code=202)
 def contact_school(data: PublicContactIn, db: Session = Depends(get_db)):
+    require_human(data.turnstile_token)
     db.add(ContactMessage(name=data.name,email=data.email,phone=data.phone,subject=data.subject,message=data.message)); db.commit()
     return {"accepted":True,"message":"Your message has been received. The school office will follow up."}
 

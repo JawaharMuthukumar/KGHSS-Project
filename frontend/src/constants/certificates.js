@@ -9,11 +9,16 @@ export const CERT_STATUS = {
 
 export const certStatus = (status) => CERT_STATUS[status] || { label: status, tone: "navy" };
 
-/** The message a student sees under each request. */
-export function studentCertMessage(r) {
-  if (r.status === "pending") return "Waiting for your class teacher to verify it.";
-  if (r.status === "approved") return "Verified by your class teacher — with the Head Master for approval.";
-  if (r.status === "ready") return "Approved and printed by the Head Master — collect it from the Head Master's office.";
-  if (r.status === "rejected") return `Rejected by ${r.decided_by_role === "admin" ? "the Head Master" : "your class teacher"}.`;
+const same = (text) => text;
+
+/** "bonafide" -> "Bonafide" (or its translation when `t` is given). */
+export const certTypeLabel = (type, t = same) => (type ? t(type.charAt(0).toUpperCase() + type.slice(1)) : "");
+
+/** The message a student sees under each request (`t` translates it on the student side). */
+export function studentCertMessage(r, t = same) {
+  if (r.status === "pending") return t("Waiting for your class teacher to verify it.");
+  if (r.status === "approved") return t("Verified by your class teacher — with the Head Master for approval.");
+  if (r.status === "ready") return t("Approved and printed by the Head Master — collect it from the Head Master's office.");
+  if (r.status === "rejected") return r.decided_by_role === "admin" ? t("Rejected by the Head Master.") : t("Rejected by your class teacher.");
   return "";
 }

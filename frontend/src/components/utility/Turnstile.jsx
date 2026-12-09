@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 
 /**
  * Cloudflare Turnstile bot check for the sign-in, forgot-password and contact forms.
@@ -52,6 +53,7 @@ export function useTurnstile() {
 /** The widget box. `theme`: "dark" on the navy login pages, "light" on white cards. */
 export default function Turnstile({ turnstile, theme = "light", action, className = "" }) {
   const box = useRef(null);
+  const { t } = useT();
   const { enabled, setToken, setFailed, widgetId, attempt, failed, retry } = turnstile;
 
   useEffect(() => {
@@ -65,7 +67,7 @@ export default function Turnstile({ turnstile, theme = "light", action, classNam
           theme,
           action,
           size: "flexible",
-          callback: (t) => setToken(t),
+          callback: (token) => setToken(token),
           "expired-callback": () => setToken(""),
           "error-callback": () => {
             setToken("");
@@ -88,11 +90,10 @@ export default function Turnstile({ turnstile, theme = "light", action, classNam
       <div ref={box} className="min-h-[65px]" />
       {failed && (
         <p className={`text-xs mt-1.5 ${dark ? "text-red-300" : "text-red-600"}`}>
-          The security check could not load. Check your internet and{" "}
+          {t("The security check could not load. Check your internet and")}{" "}
           <button type="button" onClick={retry} className="font-semibold underline">
-            try again
+            {t("try again")}
           </button>
-          .
         </p>
       )}
     </div>

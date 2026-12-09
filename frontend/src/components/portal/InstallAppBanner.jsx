@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Icon from "../ui/Icon";
+import { useT } from "../../i18n";
 import { canPromptInstall, isIOS, isStandalone, promptInstall, subscribeInstall } from "../../lib/installApp";
 
 const DISMISS_KEY = "kghss.installDismissedAt";
@@ -19,6 +20,7 @@ function recentlyDismissed() {
  * "Share → Add to Home Screen" steps on iPhone. Hidden inside the installed app and after "Later".
  */
 export default function InstallAppBanner() {
+  const { t } = useT();
   const [, rerender] = useState(0);
   const [hidden, setHidden] = useState(() => isStandalone() || recentlyDismissed());
   const [showIosSteps, setShowIosSteps] = useState(false);
@@ -50,18 +52,16 @@ export default function InstallAppBanner() {
       <div className="flex items-center gap-3">
         <img src="/icons/icon-192.png" alt="" className="w-11 h-11 rounded-xl shrink-0 ring-1 ring-white/20" />
         <div className="min-w-0 flex-1">
-          <p className="font-heading font-bold text-sm leading-tight">Install the school app</p>
-          <p className="text-xs text-white/70 leading-snug">Open the portal from your home screen, like an app.</p>
+          <p className="font-heading font-bold text-sm leading-tight">{t("Install the school app")}</p>
+          <p className="text-xs text-white/70 leading-snug">{t("Open the portal from your home screen, like an app.")}</p>
         </div>
       </div>
       {showIosSteps && (
         <ol className="mt-3 text-xs text-white/85 space-y-1 list-decimal pl-5">
           <li>
-            Tap the <span className="font-semibold">Share</span> button <Icon name="ArrowUpRight" size={12} className="inline -mt-0.5" /> in Safari's bar.
+            {t("Tap the Share button in Safari's bar.")} <Icon name="ArrowUpRight" size={12} className="inline -mt-0.5" />
           </li>
-          <li>
-            Choose <span className="font-semibold">Add to Home Screen</span>, then tap <span className="font-semibold">Add</span>.
-          </li>
+          <li>{t("Choose Add to Home Screen, then tap Add.")}</li>
         </ol>
       )}
       <div className="flex gap-2 mt-3">
@@ -71,10 +71,10 @@ export default function InstallAppBanner() {
           className="flex-1 flex items-center justify-center gap-1.5 bg-gold text-navy-dark font-semibold text-sm py-2.5 rounded-full hover:bg-gold-light"
         >
           <Icon name="Download" size={15} />
-          {ios ? (showIosSteps ? "Got it" : "How to install") : "Install"}
+          {ios ? (showIosSteps ? t("Got it") : t("How to install")) : t("Install")}
         </button>
         <button type="button" onClick={dismiss} className="px-4 py-2.5 rounded-full text-sm font-semibold text-white/80 hover:bg-white/10">
-          Later
+          {t("Later")}
         </button>
       </div>
     </div>

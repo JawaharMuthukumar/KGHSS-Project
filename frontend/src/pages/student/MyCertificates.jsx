@@ -9,7 +9,8 @@ import { useApiResource } from "../../hooks/useApiResource";
 import { api, ApiError } from "../../lib/apiClient";
 import { formatDay } from "../../utils/formatDate";
 import { ContentSkeleton } from "../../components/ui/Skeleton";
-import { certStatus, studentCertMessage } from "../../constants/certificates";
+import { certStatus, certTypeLabel, studentCertMessage } from "../../constants/certificates";
+import { translateMessage, useT } from "../../i18n";
 
 const certTypes = [
   { value: "attendance", label: "Attendance Certificate" },
@@ -18,6 +19,7 @@ const certTypes = [
 ];
 
 export default function MyCertificates() {
+  const { t } = useT();
   const { data: requests, loading, error, reload } = useApiResource("/certificates/requests", { live: "certificates" });
   const [form, setForm] = useState({ certificate_type: "bonafide", note: "" });
   const [submitError, setSubmitError] = useState("");
@@ -32,7 +34,7 @@ export default function MyCertificates() {
       setForm({ certificate_type: "bonafide", note: "" });
       reload();
     } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setSubmitError(err instanceof ApiError ? translateMessage(err.message) : t("Something went wrong."));
     } finally {
       setSubmitting(false);
     }
@@ -40,13 +42,16 @@ export default function MyCertificates() {
 
   return (
     <div>
-      <PortalPageHeader title="Certificates" description="Request a certificate. Your class teacher approves it, then the Head Master prints it — collect it from the Head Master's office." />
+      <PortalPageHeader
+        title={t("Certificates")}
+        description={t("Request a certificate. Your class teacher approves it, then the Head Master prints it — collect it from the Head Master's office.")}
+      />
 
       <div className="grid lg:grid-cols-3 gap-5">
         <Card className="p-5 lg:col-span-1">
-          <h2 className="font-heading font-bold text-navy text-sm mb-4">Request a Certificate</h2>
+          <h2 className="font-heading font-bold text-navy text-sm mb-4">{t("Request a Certificate")}</h2>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <FormField label="Certificate Type" htmlFor="certificate_type" required>
+            <FormField label={t("Certificate Type")} htmlFor="certificate_type" required>
               <select
                 id="certificate_type"
                 value={form.certificate_type}
@@ -55,12 +60,12 @@ export default function MyCertificates() {
               >
                 {certTypes.map((c) => (
                   <option key={c.value} value={c.value}>
-                    {c.label}
+                    {t(c.label)}
                   </option>
                 ))}
               </select>
             </FormField>
-            <FormField label="Note" htmlFor="note" hint="Optional">
+            <FormField label={t("Note")} htmlFor="note" hint={t("Optional")}>
               <textarea
                 id="note"
                 rows={3}
@@ -75,30 +80,30 @@ export default function MyCertificates() {
               disabled={submitting}
               className="bg-gold text-navy-dark font-semibold text-sm py-2.5 rounded-full hover:bg-gold-light transition-colors disabled:opacity-60"
             >
-              {submitting ? "Submitting…" : "Submit Request"}
+              {submitting ? t("Submitting…") : t("Submit Request")}
             </button>
           </form>
         </Card>
 
         <Card className="p-5 lg:col-span-2">
-          <h2 className="font-heading font-bold text-navy text-sm mb-4">My Requests</h2>
-          {error && <Banner tone="error">{error.message}</Banner>}
+          <h2 className="font-heading font-bold text-navy text-sm mb-4">{t("My Requests")}</h2>
+          {error && <Banner tone="error">{translateMessage(error.message)}</Banner>}
           {loading && <ContentSkeleton rows={3} />}
-          {!loading && (requests || []).length === 0 && <p className="text-sm text-navy/50">No requests yet.</p>}
+          {!loading && (requests || []).length === 0 && <p className="text-sm text-navy/50">{t("No requests yet.")}</p>}
           {!loading && <div className="flex flex-col gap-3">
             {(requests || []).map((r) => (
               <div key={r.id} className="flex items-start justify-between gap-3 pb-3 border-b border-navy/6 last:border-0">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-navy capitalize">{r.certificate_type}</p>
-                  <p className="text-xs text-navy/45">Requested {formatDay(r.created_at)}</p>
+                  <p className="text-sm font-semibold text-navy capitalize">{certTypeLabel(r.certificate_type, t)}</p>
+                  <p className="text-xs text-navy/45">{t("Requested {date}", { date: formatDay(r.created_at) })}</p>
                   {r.note && <p className="text-xs text-navy/50 mt-0.5">{r.note}</p>}
                   <p className={`flex items-start gap-1.5 text-xs font-medium mt-1.5 ${r.status === "rejected" ? "text-red-600" : r.status === "ready" ? "text-emerald-700" : "text-navy/70"}`}>
                     <Icon name={r.status === "ready" ? "Check" : r.status === "rejected" ? "X" : "Clock"} size={14} className="shrink-0 mt-px" />
-                    {studentCertMessage(r)}
+                    {studentCertMessage(r, t)}
                   </p>
                   {r.status === "rejected" && r.decision_note && <p className="text-xs text-navy/50 italic mt-0.5">“{r.decision_note}”</p>}
                 </div>
-                <Badge tone={certStatus(r.status).tone} className="shrink-0">{certStatus(r.status).label}</Badge>
+                <Badge tone={certStatus(r.status).tone} className="shrink-0">{t(certStatus(r.status).label)}</Badge>
               </div>
             ))}
           </div>}

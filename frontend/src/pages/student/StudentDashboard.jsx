@@ -12,15 +12,17 @@ import { formatDay } from "../../utils/formatDate";
 import { DashboardSkeleton } from "../../components/ui/Skeleton";
 import NoticeAuthor from "../../components/portal/NoticeAuthor";
 import { useAlerts } from "../../context/AlertsContext";
-import { certStatus } from "../../constants/certificates";
+import { certStatus, certTypeLabel } from "../../constants/certificates";
 import PinnedNotices from "../../components/portal/PinnedNotices";
 import { NoticeFiles } from "../../components/notices/NoticeAttach";
+import { useT } from "../../i18n";
 
 const NOTICE_DAYS = 7;
 const HOMEWORK_SHOWN = 5;
 
 /** Today's homework (given today), like the Today part of My Homework; older homework is there under Previous. */
 function HomeworkCard() {
+  const { t } = useT();
   const { data } = useApiResource("/homework/mine", { live: "homework" });
   if (!data) return null;
   const pending = (data.items || []).filter((h) => h.given_on === data.today);
@@ -28,35 +30,35 @@ function HomeworkCard() {
     <Card className="p-5 mb-5">
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-heading font-bold text-navy">
-          Today's homework <span className="text-navy/40 font-normal text-sm">({pending.length})</span>
+          {t("Today's homework")} <span className="text-navy/40 font-normal text-sm">({pending.length})</span>
         </h2>
         <Link to="/student/homework" className="text-xs font-semibold text-gold-dark hover:text-gold">
-          View all
+          {t("View all")}
         </Link>
       </div>
-      {pending.length === 0 && <p className="text-sm text-navy/50">No homework given today yet. Previous homework is in View all.</p>}
+      {pending.length === 0 && <p className="text-sm text-navy/50">{t("No homework given today yet. Previous homework is in View all.")}</p>}
       <div className="flex flex-col">
         {pending.slice(0, HOMEWORK_SHOWN).map((h) => (
           <Link key={h.id} to="/student/homework" className="py-2.5 border-b border-navy/6 last:border-0 hover:bg-navy/[0.03] -mx-2 px-2 rounded-lg">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-sm font-semibold text-navy">{h.subject}</span>
-              {h.given_on === data.today && <Badge tone="success">New</Badge>}
+              <span className="text-sm font-semibold text-navy">{t(h.subject)}</span>
+              {h.given_on === data.today && <Badge tone="success">{t("New")}</Badge>}
               <span className="ml-auto">
                 {h.due_on === data.today ? (
-                  <Badge tone="danger">Submit today</Badge>
+                  <Badge tone="danger">{t("Submit today")}</Badge>
                 ) : (
-                  <Badge tone="gold">Submit by {formatDay(h.due_on)}</Badge>
+                  <Badge tone="gold">{t("Submit by {date}", { date: formatDay(h.due_on) })}</Badge>
                 )}
               </span>
             </div>
             <p className="text-sm text-navy/70 mt-0.5 line-clamp-2 whitespace-pre-line">{h.details}</p>
-            <p className="text-xs text-navy/40 mt-0.5">Given {formatDay(h.given_on)}</p>
+            <p className="text-xs text-navy/40 mt-0.5">{t("Given {date}", { date: formatDay(h.given_on) })}</p>
           </Link>
         ))}
       </div>
       {pending.length > HOMEWORK_SHOWN && (
         <Link to="/student/homework" className="block text-xs font-semibold text-gold-dark mt-2">
-          + {pending.length - HOMEWORK_SHOWN} more
+          {t("+ {n} more", { n: pending.length - HOMEWORK_SHOWN })}
         </Link>
       )}
     </Card>
@@ -66,6 +68,7 @@ function HomeworkCard() {
 const utc = (iso) => (/Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
 
 export default function StudentDashboard() {
+  const { t } = useT();
   const { user } = useAuth();
   const { data, loading, error } = useApiResource("/dashboards/student", { live: ["certificates", "notices"] });
   const [average, setAverage] = useState(null);
@@ -85,25 +88,25 @@ export default function StudentDashboard() {
   return (
     <div>
       <PortalPageHeader
-        title={`Welcome, ${user?.full_name || "Student"}`}
-        description={data ? `${data.registration_no} · Class ${data.class_code}` : undefined}
+        title={t("Welcome, {name}", { name: user?.full_name || t("Student") })}
+        description={data ? `${data.registration_no} · ${t("Class")} ${data.class_code}` : undefined}
       />
 
       <PinnedNotices />
-      {error && <p className="text-sm text-red-600 mb-4">Could not load the dashboard. {error.message}</p>}
+      {error && <p className="text-sm text-red-600 mb-4">{t("Could not load the dashboard.")} {error.message}</p>}
       {loading && <DashboardSkeleton />}
 
       {!loading && <>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-        <StatCard label="My Average" value={average != null ? `${average}%` : "—"} icon="TrendingUp" tone="gold" to="/student/results" />
+        <StatCard label={t("My Average")} value={average != null ? `${average}%` : "—"} icon="TrendingUp" tone="gold" to="/student/results" />
         <StatCard
-          label="Certificate Requests"
+          label={t("Certificate Requests")}
           value={loading ? undefined : (data?.certificate_requests || []).length}
           icon="FileCheck2"
           tone="navy"
           to="/student/certificates"
         />
-        <StatCard label="Class" value={data?.class_code} icon="School" tone="teal" to="/student/timetable" />
+        <StatCard label={t("Class")} value={data?.class_code} icon="School" tone="teal" to="/student/timetable" />
       </div>
 
       <HomeworkCard />
@@ -111,15 +114,15 @@ export default function StudentDashboard() {
       <div className="grid lg:grid-cols-3 gap-5">
         <Card className="p-5 lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-heading font-bold text-navy">Notice Board</h2>
+            <h2 className="font-heading font-bold text-navy">{t("Notice Board")}</h2>
             <Link to="/student/notices" className="text-xs font-semibold text-gold-dark hover:text-gold">
-              View all
+              {t("View all")}
             </Link>
           </div>
           <div className="flex flex-col gap-3">
             {!loading && recentNotices.length === 0 && (
               <p className="text-sm text-navy/50">
-                {(data?.notices || []).length ? "No new notices this week. Older notices are in View all." : "No notices yet."}
+                {(data?.notices || []).length ? t("No new notices this week. Older notices are in View all.") : t("No notices yet.")}
               </p>
             )}
             {recentNotices.map((notice) => (
@@ -137,10 +140,10 @@ export default function StudentDashboard() {
         </Card>
 
         <Card className="p-5">
-          <h2 className="font-heading font-bold text-navy mb-4">My Teachers</h2>
+          <h2 className="font-heading font-bold text-navy mb-4">{t("My Teachers")}</h2>
           <div className="flex flex-col gap-2.5">
             {!loading && (data?.subject_teachers || []).length === 0 && (
-              <p className="text-sm text-navy/50">Not assigned yet.</p>
+              <p className="text-sm text-navy/50">{t("Not assigned yet.")}</p>
             )}
             {(data?.subject_teachers || []).map((entry) => {
               const unread = unreadByTeacher[entry.teacher_id] || 0;
@@ -159,13 +162,13 @@ export default function StudentDashboard() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-navy truncate">{entry.teacher_name}</p>
                     <p className="text-xs text-navy/55 truncate">
-                      {[entry.is_class_teacher ? "Class Teacher" : null, ...entry.subjects].filter(Boolean).join(" · ")}
+                      {[entry.is_class_teacher ? t("Class Teacher") : null, ...entry.subjects.map((s) => t(s))].filter(Boolean).join(" · ")}
                     </p>
                   </div>
                   {unread > 0 && (
                     <Link
                       to="/student/notices"
-                      title={`${unread} new notice${unread === 1 ? "" : "s"} from ${entry.teacher_name}`}
+                      title={t(unread === 1 ? "{n} new notice from {name}" : "{n} new notices from {name}", { n: unread, name: entry.teacher_name })}
                       className="min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0"
                     >
                       {unread}
@@ -180,22 +183,22 @@ export default function StudentDashboard() {
 
       <Card className="p-5 mt-5">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-heading font-bold text-navy">Certificate Requests</h2>
+          <h2 className="font-heading font-bold text-navy">{t("Certificate Requests")}</h2>
           <Link to="/student/certificates" className="text-xs font-semibold text-gold-dark hover:text-gold">
-            Request a certificate
+            {t("Request a certificate")}
           </Link>
         </div>
         <div className="flex flex-col gap-2">
           {!loading && (data?.certificate_requests || []).length === 0 && (
-            <p className="text-sm text-navy/50">No certificate requests yet.</p>
+            <p className="text-sm text-navy/50">{t("No certificate requests yet.")}</p>
           )}
           {(data?.certificate_requests || []).map((req) => (
             <div key={req.id} className="flex items-center justify-between gap-3 py-2 border-b border-navy/6 last:border-0">
               <div className="flex items-center gap-2 min-w-0">
                 <Icon name="FileCheck2" size={16} className="text-navy/40 shrink-0" />
-                <p className="text-sm font-medium text-navy capitalize truncate">{req.certificate_type}</p>
+                <p className="text-sm font-medium text-navy capitalize truncate">{certTypeLabel(req.certificate_type, t)}</p>
               </div>
-              <Badge tone={certStatus(req.status).tone}>{certStatus(req.status).label}</Badge>
+              <Badge tone={certStatus(req.status).tone}>{t(certStatus(req.status).label)}</Badge>
             </div>
           ))}
         </div>

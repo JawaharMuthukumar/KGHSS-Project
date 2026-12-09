@@ -4,8 +4,10 @@ import Banner from "../../components/portal/Banner";
 import TimetableGrid from "../../components/timetable/TimetableGrid";
 import { useApiResource } from "../../hooks/useApiResource";
 import { TableSkeleton } from "../../components/ui/Skeleton";
+import { translateMessage, useT } from "../../i18n";
 
 export default function StudentTimetable() {
+  const { t } = useT();
   const { data: profile } = useApiResource("/students/me/profile");
   const classCode = profile?.class_code;
   const { data: entries, loading, error } = useApiResource(`/classes/${classCode}/timetable`, {
@@ -19,9 +21,9 @@ export default function StudentTimetable() {
 
   return (
     <div>
-      <PortalPageHeader title="Timetable" description={classCode ? `Class ${classCode}` : undefined} />
+      <PortalPageHeader title={t("Timetable")} description={classCode ? `${t("Class")} ${classCode}` : undefined} />
 
-      {error && <Banner tone="error" className="mb-4">{error.message}</Banner>}
+      {error && <Banner tone="error" className="mb-4">{translateMessage(error.message)}</Banner>}
 
       {loading && classCode && <Card className="p-0 overflow-hidden"><TableSkeleton rows={5} columns={6} /></Card>}
 
@@ -32,7 +34,7 @@ export default function StudentTimetable() {
               const cell = grid[`${weekday}-${period}`];
               return cell?.subject ? (
                 <div className="py-1">
-                  <p className="font-semibold text-navy text-xs">{cell.subject}</p>
+                  <p className="font-semibold text-navy text-xs">{t(cell.subject)}</p>
                   {cell.teacher_name && <p className="text-navy/45 text-[11px]">{cell.teacher_name}</p>}
                 </div>
               ) : (

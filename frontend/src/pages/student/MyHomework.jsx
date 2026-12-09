@@ -8,15 +8,17 @@ import { ContentSkeleton } from "../../components/ui/Skeleton";
 import { useApiResource } from "../../hooks/useApiResource";
 import { dayLabel } from "../../constants/homework";
 import HomeworkFiles from "../../components/homework/HomeworkFiles";
+import { translateMessage, useT } from "../../i18n";
 
 /** Student: today's homework first, then the previous two weeks' homework day by day (latest day first). */
 export default function MyHomework() {
+  const { t } = useT();
   const { data, loading, error } = useApiResource("/homework/mine", { live: "homework" });
   const [subject, setSubject] = useState("all");
 
   if (loading) return <ContentSkeleton rows={5} />;
-  const header = <PortalPageHeader title="My Homework" description="Homework your subject teachers have given your class." />;
-  if (error) return <div>{header}<Banner tone="error">{error.message}</Banner></div>;
+  const header = <PortalPageHeader title={t("My Homework")} description={t("Homework your subject teachers have given your class.")} />;
+  if (error) return <div>{header}<Banner tone="error">{translateMessage(error.message)}</Banner></div>;
 
   const items = data.items || [];
   const subjects = [...new Set(items.map((h) => h.subject))].sort();
@@ -35,7 +37,11 @@ export default function MyHomework() {
     return (
       <div>
         {header}
-        <EmptyState icon="ClipboardList" title="No homework" description="No homework in the last two weeks. New homework from your teachers will appear here." />
+        <EmptyState
+          icon="ClipboardList"
+          title={t("No homework")}
+          description={t("No homework in the last two weeks. New homework from your teachers will appear here.")}
+        />
       </div>
     );
   }
@@ -53,15 +59,15 @@ export default function MyHomework() {
               subject === s ? "bg-navy text-white border-navy" : "bg-white text-navy border-navy/15 hover:border-gold"
             }`}
           >
-            {s === "all" ? "All subjects" : s}
+            {s === "all" ? t("All subjects") : t(s)}
           </button>
         ))}
       </div>
 
-      <Section title={`Today · ${dayLabel(data.today)}`} items={todays} today={data.today} empty="No homework given today yet." />
+      <Section title={`${t("Today")} · ${dayLabel(data.today)}`} items={todays} today={data.today} empty={t("No homework given today yet.")} />
 
-      <h2 className="font-heading font-bold text-navy text-base mt-6 mb-3">Previous homework</h2>
-      {previousDays.length === 0 && <Card className="p-5 text-sm text-navy/50">No previous homework in the last two weeks.</Card>}
+      <h2 className="font-heading font-bold text-navy text-base mt-6 mb-3">{t("Previous homework")}</h2>
+      {previousDays.length === 0 && <Card className="p-5 text-sm text-navy/50">{t("No previous homework in the last two weeks.")}</Card>}
       {previousDays.map((day) => (
         <Section key={day} title={dayLabel(day)} items={byDay[day]} today={data.today} />
       ))}
@@ -70,6 +76,7 @@ export default function MyHomework() {
 }
 
 function Section({ title, items, today, empty }) {
+  const { t } = useT();
   return (
     <Card className="p-5 mb-4">
       <h2 className="font-heading font-bold text-navy text-sm mb-3">
@@ -80,20 +87,20 @@ function Section({ title, items, today, empty }) {
         {items.map((h) => (
           <div key={h.id} className="py-3 border-b border-navy/6 last:border-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-sm font-semibold text-navy">{h.subject}</span>
+              <span className="text-sm font-semibold text-navy">{t(h.subject)}</span>
               <span className="text-xs text-navy/50">{h.teacher_name}</span>
-              {h.given_on === today && <Badge tone="success">New</Badge>}
+              {h.given_on === today && <Badge tone="success">{t("New")}</Badge>}
               <span className="ml-auto">
                 {h.due_on === today ? (
-                  <Badge tone="danger">Submit today</Badge>
+                  <Badge tone="danger">{t("Submit today")}</Badge>
                 ) : (
-                  <Badge tone={h.due_on > today ? "gold" : "navy"}>Submit by {dayLabel(h.due_on)}</Badge>
+                  <Badge tone={h.due_on > today ? "gold" : "navy"}>{t("Submit by {date}", { date: dayLabel(h.due_on) })}</Badge>
                 )}
               </span>
             </div>
             <p className="text-sm text-navy/75 mt-1 whitespace-pre-line">{h.details}</p>
             <HomeworkFiles files={h.files} />
-            <p className="text-xs text-navy/40 mt-1">Given {dayLabel(h.given_on)}</p>
+            <p className="text-xs text-navy/40 mt-1">{t("Given {date}", { date: dayLabel(h.given_on) })}</p>
           </div>
         ))}
       </div>

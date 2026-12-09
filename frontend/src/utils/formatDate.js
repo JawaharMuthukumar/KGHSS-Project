@@ -1,4 +1,8 @@
+import { activeLanguage } from "../i18n";
+
 const pad = (n) => String(n).padStart(2, "0");
+// Student pages in Tamil: only the weekday word changes; the day/month/year numbers stay the same.
+const TA_WEEKDAYS = ["ஞாயிறு", "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"];
 
 /** The school's date format everywhere: day/month/year, e.g. 01/12/2026. `options` gives a custom locale format instead. */
 export function formatDate(isoDate, options) {
@@ -19,7 +23,8 @@ export function formatDay(iso) {
   const plain = /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const date = new Date(plain ? `${iso}T00:00:00` : /Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
   if (Number.isNaN(date.getTime())) return iso;
-  return `${date.toLocaleDateString("en-IN", { weekday: "short" })}, ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  const weekday = activeLanguage() === "ta" ? TA_WEEKDAYS[date.getDay()] : date.toLocaleDateString("en-IN", { weekday: "short" });
+  return `${weekday}, ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
 }
 
 export function formatDateParts(isoDate) {

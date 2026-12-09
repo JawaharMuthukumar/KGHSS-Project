@@ -5,6 +5,7 @@ import { NoticeFiles } from "../notices/NoticeAttach";
 import { useApiResource } from "../../hooks/useApiResource";
 import { api } from "../../lib/apiClient";
 import { formatDay } from "../../utils/formatDate";
+import { useT } from "../../i18n";
 
 /**
  * Dashboard alerts for new notices (HM → teachers, HM / teachers → students). Each stays on the dashboard until the
@@ -12,6 +13,7 @@ import { formatDay } from "../../utils/formatDate";
  * still in the Notices page.
  */
 export default function PinnedNotices() {
+  const { t } = useT();
   const { data, reload } = useApiResource("/portal/notices/pinned", { live: "notices" });
   const [closing, setClosing] = useState(() => new Set());
   const shown = (data || []).filter((n) => !closing.has(n.id));
@@ -27,7 +29,7 @@ export default function PinnedNotices() {
   };
 
   return (
-    <div className="flex flex-col gap-3 mb-5" aria-label="New notices">
+    <div className="flex flex-col gap-3 mb-5" aria-label={t("New notices")}>
       {shown.map((n) => (
         <div key={n.id} role="alert" className="relative rounded-2xl border border-amber-300 bg-amber-50 pl-4 pr-12 py-3.5 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
@@ -43,8 +45,8 @@ export default function PinnedNotices() {
           <button
             type="button"
             onClick={() => close(n.id)}
-            aria-label={`Close notice: ${n.title}`}
-            title="Close"
+            aria-label={`${t("Close")}: ${n.title}`}
+            title={t("Close")}
             className="absolute top-2.5 right-2.5 flex items-center justify-center w-8 h-8 rounded-full text-navy/60 hover:bg-amber-100 hover:text-navy"
           >
             <Icon name="X" size={17} />

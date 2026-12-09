@@ -6,9 +6,11 @@ import OtpInput from "./OtpInput";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../ui/Toast";
 import { api, ApiError } from "../../lib/apiClient";
+import { translateMessage, useT } from "../../i18n";
 
 /** Password box with a show/hide (eye) button. */
 export function PasswordInput({ id, value, onChange, autoComplete }) {
+  const { t } = useT();
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -24,7 +26,7 @@ export function PasswordInput({ id, value, onChange, autoComplete }) {
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? "Hide password" : "Show password"}
+        aria-label={visible ? t("Hide password") : t("Show password")}
         className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-navy/45 hover:text-navy"
       >
         <Icon name={visible ? "EyeOff" : "Eye"} size={17} />
@@ -38,6 +40,7 @@ export function PasswordInput({ id, value, onChange, autoComplete }) {
  * HM / teachers with a saved email can use a code mailed to them instead of the current password.
  */
 export default function ChangePasswordDialog({ open, onClose }) {
+  const { t } = useT();
   const { user, updateUser } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState({ current: "", code: "", next: "", confirm: "" });
@@ -75,23 +78,23 @@ export default function ChangePasswordDialog({ open, onClose }) {
   const submit = async (e) => {
     e.preventDefault();
     setError("");
-    if (form.next.length < 8) return setError("The new password must be at least 8 characters.");
-    if (form.next !== form.confirm) return setError("The new passwords don't match.");
+    if (form.next.length < 8) return setError(t("The new password must be at least 8 characters."));
+    if (form.next !== form.confirm) return setError(t("The new passwords don't match."));
     setSaving(true);
     try {
       if (useCode) {
         await api.post("/auth/reset-password", { login: user.username, role: user.role, code: form.code, new_password: form.next });
         updateUser({ ...user, password_is_default: false });
-        toast.success("Password changed. Use the new password next time you sign in.");
+        toast.success(t("Password changed. Use the new password next time you sign in."));
         close();
         return;
       }
       const res = await api.post("/auth/change-password", { old_password: form.current, new_password: form.next });
       if (res?.user) updateUser({ ...user, ...res.user });
-      toast.success("Password changed. Use the new password next time you sign in.");
+      toast.success(t("Password changed. Use the new password next time you sign in."));
       close();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not change the password. Please try again.");
+      setError(err instanceof ApiError ? translateMessage(err.message) : t("Could not change the password. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -106,10 +109,10 @@ export default function ChangePasswordDialog({ open, onClose }) {
             <Icon name="KeyRound" size={20} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="pw-title" className="font-heading font-bold text-navy text-base">Change Password</h2>
+            <h2 id="pw-title" className="font-heading font-bold text-navy text-base">{t("Change Password")}</h2>
             <p className="text-sm text-navy/60 mt-0.5">{user?.username}</p>
           </div>
-          <button type="button" onClick={close} aria-label="Close" className="text-navy/45 hover:text-navy">
+          <button type="button" onClick={close} aria-label={t("Close")} className="text-navy/45 hover:text-navy">
             <Icon name="X" size={20} />
           </button>
         </div>
@@ -119,7 +122,7 @@ export default function ChangePasswordDialog({ open, onClose }) {
             <OtpInput id="pw-code" value={form.code} onChange={set("code")} />
           </FormField>
         ) : (
-          <FormField label="Current password" htmlFor="pw-current" required>
+          <FormField label={t("Current password")} htmlFor="pw-current" required>
             <PasswordInput id="pw-current" value={form.current} onChange={set("current")} autoComplete="current-password" />
           </FormField>
         )}
@@ -128,10 +131,10 @@ export default function ChangePasswordDialog({ open, onClose }) {
             {useCode ? "Send a new code" : "Forgot current password? Get a code by email"}
           </button>
         )}
-        <FormField label="New password" htmlFor="pw-new" required hint="At least 8 characters.">
+        <FormField label={t("New password")} htmlFor="pw-new" required hint={t("At least 8 characters.")}>
           <PasswordInput id="pw-new" value={form.next} onChange={set("next")} autoComplete="new-password" />
         </FormField>
-        <FormField label="Confirm new password" htmlFor="pw-confirm" required>
+        <FormField label={t("Confirm new password")} htmlFor="pw-confirm" required>
           <PasswordInput id="pw-confirm" value={form.confirm} onChange={set("confirm")} autoComplete="new-password" />
         </FormField>
 
@@ -144,14 +147,14 @@ export default function ChangePasswordDialog({ open, onClose }) {
             disabled={saving}
             className="flex-1 py-2.5 rounded-full border border-navy/15 text-sm font-semibold text-navy hover:bg-navy/5 disabled:opacity-50"
           >
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="submit"
             disabled={saving}
             className="flex-1 py-2.5 rounded-full bg-gold text-navy-dark text-sm font-semibold hover:bg-gold-light transition-colors disabled:opacity-50"
           >
-            {saving ? "Saving…" : "Change Password"}
+            {saving ? t("Saving…") : t("Change Password")}
           </button>
         </div>
       </form>

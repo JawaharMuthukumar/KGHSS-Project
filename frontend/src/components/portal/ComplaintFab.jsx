@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import Icon from "../ui/Icon";
 import { api } from "../../lib/apiClient";
 import { formatDate } from "../../utils/formatDate";
+import { useT } from "../../i18n";
 
 export default function ComplaintFab() {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [thread, setThread] = useState(null);
   const [message, setMessage] = useState("");
@@ -53,17 +55,17 @@ export default function ComplaintFab() {
         <div className="fixed bottom-44 lg:bottom-24 right-4 lg:right-5 z-50 w-[22rem] max-w-[calc(100vw-2rem)] h-[28rem] max-h-[calc(100svh-14rem)] lg:max-h-none bg-white rounded-3xl shadow-2xl border border-navy/10 flex flex-col overflow-hidden">
           <div className="bg-navy-dark text-white px-4 py-3 flex items-center justify-between gap-3 shrink-0">
             <div className="min-w-0">
-              <p className="font-heading font-bold text-sm">Complaint Box</p>
-              <p className="text-[11px] text-white/60">Direct talk to the Head Master</p>
+              <p className="font-heading font-bold text-sm">{t("Complaint Box")}</p>
+              <p className="text-[11px] text-white/60">{t("Direct talk to the Head Master")}</p>
             </div>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="shrink-0">
+            <button type="button" onClick={() => setOpen(false)} aria-label={t("Close")} className="shrink-0">
               <Icon name="X" size={18} />
             </button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2">
             {!thread?.messages?.length && (
-              <p className="text-xs text-navy/45 text-center mt-6">No messages yet. Send a message to start.</p>
+              <p className="text-xs text-navy/45 text-center mt-6">{t("No messages yet. Send a message to start.")}</p>
             )}
             {(thread?.messages || []).map((m) => (
               <div key={m.id} className={`flex ${m.sender_role === "student" ? "justify-end" : "justify-start"}`}>
@@ -85,14 +87,14 @@ export default function ComplaintFab() {
               type="text"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Type a message…"
+              placeholder={t("Type a message…")}
               className="flex-1 px-3.5 py-2.5 rounded-full border border-navy/15 text-sm outline-none focus:border-gold"
             />
             <button
               type="submit"
               disabled={sending || !message.trim()}
               className="flex items-center justify-center w-10 h-10 rounded-full bg-gold text-navy-dark disabled:opacity-50 shrink-0"
-              aria-label="Send"
+              aria-label={t("Send")}
             >
               <Icon name="Send" size={16} />
             </button>
@@ -107,15 +109,15 @@ export default function ComplaintFab() {
             role="tooltip"
             className="pointer-events-none absolute right-full top-1/2 -translate-y-1/2 mr-3 whitespace-nowrap rounded-xl bg-navy-dark px-3.5 py-2 text-white shadow-lg opacity-0 translate-x-1 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0"
           >
-            <span className="block text-sm font-semibold leading-tight">Complaint Box</span>
-            <span className="block text-[11px] text-white/65 leading-tight">Direct talk to the Head Master</span>
+            <span className="block text-sm font-semibold leading-tight">{t("Complaint Box")}</span>
+            <span className="block text-[11px] text-white/65 leading-tight">{t("Direct talk to the Head Master")}</span>
           </span>
         )}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           className="flex items-center justify-center w-14 h-14 rounded-full bg-gold text-navy-dark shadow-xl hover:bg-gold-light transition-colors"
-          aria-label={open ? "Close complaint box" : "Complaint Box — direct talk to the Head Master"}
+          aria-label={open ? t("Close") : `${t("Complaint Box")} — ${t("Direct talk to the Head Master")}`}
         >
           <Icon name={open ? "X" : "MessageCircleHeart"} size={22} />
         </button>

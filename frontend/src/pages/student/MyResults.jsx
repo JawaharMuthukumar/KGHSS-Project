@@ -9,10 +9,12 @@ import { ContentSkeleton } from "../../components/ui/Skeleton";
 import Icon from "../../components/ui/Icon";
 import ReportCard from "../../components/reports/ReportCard";
 import { printElement } from "../../lib/printElement";
+import { translateMessage, useT } from "../../i18n";
 
 const componentAbbr = { sa: "SA", fa: "FA", theory: "Th", practical: "Pr", internal: "In" };
 
 export default function MyResults() {
+  const { t } = useT();
   const { data: profile } = useApiResource("/students/me/profile");
   const [results, setResults] = useState(null);
   const [error, setError] = useState("");
@@ -46,8 +48,8 @@ export default function MyResults() {
   return (
     <div>
       <PortalPageHeader
-        title="Results / Marksheet"
-        description={results ? `Overall Average: ${results.average_percent != null ? `${results.average_percent}%` : "—"}` : undefined}
+        title={t("Results / Marksheet")}
+        description={results ? t("Overall Average: {value}", { value: results.average_percent != null ? `${results.average_percent}%` : "—" }) : undefined}
         actions={
           reportCard && (
             <button
@@ -57,17 +59,17 @@ export default function MyResults() {
               className="flex items-center gap-1.5 bg-gold text-navy-dark font-semibold text-sm px-4 py-2.5 rounded-full hover:bg-gold-light transition-colors"
             >
               <Icon name="Download" size={16} />
-              Download Report Card
+              {t("Download Report Card")}
             </button>
           )
         }
       />
 
-      {error && <Banner tone="error" className="mb-4">{error}</Banner>}
+      {error && <Banner tone="error" className="mb-4">{translateMessage(error)}</Banner>}
       {!results && !error && <ContentSkeleton rows={4} />}
 
       {results && results.results.length === 0 && (
-        <Card className="p-8 text-center text-navy/50">No results published yet. Your class teacher will publish each exam's results here.</Card>
+        <Card className="p-8 text-center text-navy/50">{t("No results published yet. Your class teacher will publish each exam's results here.")}</Card>
       )}
 
       {results && results.results.length > 0 && (
@@ -76,10 +78,10 @@ export default function MyResults() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
-                  <th className="px-4 py-3 sticky left-0 bg-white">Subject</th>
+                  <th className="px-4 py-3 sticky left-0 bg-white">{t("Subject")}</th>
                   {terms.map((term) => (
                     <th key={term} className="px-3 py-3 text-center whitespace-nowrap">
-                      {term}
+                      {t(term)}
                     </th>
                   ))}
                 </tr>
@@ -87,7 +89,7 @@ export default function MyResults() {
               <tbody>
                 {subjects.map((subject) => (
                   <tr key={subject} className="border-b border-navy/6 last:border-0">
-                    <td className="px-4 py-2.5 sticky left-0 bg-white font-medium text-navy whitespace-nowrap">{subject}</td>
+                    <td className="px-4 py-2.5 sticky left-0 bg-white font-medium text-navy whitespace-nowrap">{t(subject)}</td>
                     {terms.map((term) => {
                       const cell = matrix[`${subject}__${term}`];
                       if (!cell) return <td key={term} className="px-3 py-2.5 text-center text-navy/20">—</td>;
@@ -115,7 +117,7 @@ export default function MyResults() {
 
       {reportCard && (
         <div className="mt-8">
-          <h2 className="font-heading font-bold text-navy text-lg mb-3">Report Card</h2>
+          <h2 className="font-heading font-bold text-navy text-lg mb-3">{t("Report Card")}</h2>
           <Card className="p-4 overflow-x-auto">
             <div className="min-w-[720px]">
               <ReportCard ref={cardRef} meta={reportCard} card={reportCard.card} />

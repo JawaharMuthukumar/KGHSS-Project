@@ -7,9 +7,13 @@ import Turnstile, { useTurnstile } from "../components/utility/Turnstile";
 import { useAuth } from "../context/AuthContext";
 import { afterLoginPath } from "../lib/loginRedirect";
 import { api, ApiError } from "../lib/apiClient";
+import { translateMessage, useStudentLanguage, useT } from "../i18n";
+import LanguageSwitch from "../i18n/LanguageSwitch";
 
 export default function StudentLogin() {
   const [selected, setSelected] = useState(null);
+  // English / Tamil: chosen here (or later in the portal menu), remembered on this phone.
+  useStudentLanguage();
 
   return (
     <>
@@ -22,6 +26,9 @@ export default function StudentLogin() {
       <section className="bg-navy-dark h-full overflow-y-auto flex py-6">
         <div className="my-auto w-full">
           <Container>
+            <div className="max-w-3xl mx-auto flex justify-end mb-3">
+              <LanguageSwitch tone="dark" />
+            </div>
             {selected ? (
               <SignInCard classInfo={selected} onBack={() => setSelected(null)} />
             ) : (
@@ -34,18 +41,19 @@ export default function StudentLogin() {
   );
 }
 
-function groupClasses(classes) {
+function groupClasses(classes, t) {
   const secondary = classes.filter((c) => c.grade < 11).sort((a, b) => a.grade - b.grade || a.section.localeCompare(b.section));
   const groups = [];
-  if (secondary.length) groups.push({ title: "Classes 6 – 10", items: secondary, cols: "sm:grid-cols-5" });
+  if (secondary.length) groups.push({ key: "6-10", title: t("Classes 6 – 10"), items: secondary, cols: "sm:grid-cols-5" });
   for (const grade of [11, 12]) {
     const items = classes.filter((c) => c.grade === grade).sort((a, b) => a.code.localeCompare(b.code));
-    if (items.length) groups.push({ title: `Higher Secondary · Class ${grade}`, items, cols: "sm:grid-cols-3 lg:grid-cols-6" });
+    if (items.length) groups.push({ key: grade, title: t("Higher Secondary · Class {grade}", { grade }), items, cols: "sm:grid-cols-3 lg:grid-cols-6" });
   }
   return groups;
 }
 
 function ClassPicker({ onSelect }) {
+  const { t } = useT();
   const [classes, setClasses] = useState(null);
   const [error, setError] = useState("");
 
@@ -57,31 +65,31 @@ function ClassPicker({ onSelect }) {
         if (!cancelled) setClasses(data);
       })
       .catch(() => {
-        if (!cancelled) setError("Could not load the class list. Please try again.");
+        if (!cancelled) setError("Could not load the class list. Please try again."); // translated when shown
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const groups = classes ? groupClasses(classes) : [];
+  const groups = classes ? groupClasses(classes, t) : [];
 
   return (
     <div className="max-w-3xl mx-auto bg-white/[0.04] border border-white/10 rounded-3xl p-6">
       <span className="flex items-center justify-center w-12 h-12 rounded-2xl text-white shrink-0 mb-4 bg-heritage-gradient">
         <Icon name="GraduationCap" size={22} />
       </span>
-      <h1 className="font-heading font-bold text-white text-xl mb-1">Student Login</h1>
+      <h1 className="font-heading font-bold text-white text-xl mb-1">{t("Student Login")}</h1>
       <p className="text-sm text-white/55 leading-relaxed mb-5">
-        Pick your class to sign in with your Register Number.
+        {t("Pick your class to sign in with your Register Number.")}
       </p>
 
-      {error && <p className="text-sm text-red-300 mb-4">{error}</p>}
-      {!classes && !error && <p className="text-sm text-white/50">Loading classes…</p>}
+      {error && <p className="text-sm text-red-300 mb-4">{t(error)}</p>}
+      {!classes && !error && <p className="text-sm text-white/50">{t("Loading classes…")}</p>}
 
       <div className="flex flex-col gap-4">
         {groups.map((group) => (
-          <div key={group.title}>
+          <div key={group.key}>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40 mb-2">
               {group.title}
             </p>
@@ -111,6 +119,7 @@ function ClassPicker({ onSelect }) {
 }
 
 function SignInCard({ classInfo, onBack }) {
+  const { t } = useT();
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -124,7 +133,7 @@ function SignInCard({ classInfo, onBack }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!turnstile.ready) return setError("Please wait for the security check to finish.");
+    if (!turnstile.ready) return setError(t("Please wait for the security check to finish."));
     setError("");
     setSubmitting(true);
     try {
@@ -137,7 +146,7 @@ function SignInCard({ classInfo, onBack }) {
       });
       navigate(afterLoginPath(location.state, user), { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+      setError(err instanceof ApiError ? translateMessage(err.message) : t("Something went wrong. Please try again."));
       turnstile.reset(); // each token works once
     } finally {
       setSubmitting(false);
@@ -152,7 +161,7 @@ function SignInCard({ classInfo, onBack }) {
         className="flex items-center gap-1.5 text-sm text-white/60 hover:text-white mb-4 transition-colors"
       >
         <Icon name="ArrowLeft" size={15} />
-        Change class
+        {t("Change class")}
       </button>
 
       <div className="bg-white/[0.04] border border-white/10 rounded-3xl p-6">
@@ -161,22 +170,22 @@ function SignInCard({ classInfo, onBack }) {
             <Icon name="GraduationCap" size={19} />
           </span>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-white/40">Signing in as</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-white/40">{t("Signing in as")}</p>
             <p className="text-sm font-bold text-white">
-              Class {classInfo.grade}
+              {t("Class")} {classInfo.grade}
               {classInfo.section}
               {classInfo.group_name && <span className="text-white/55 font-medium"> · {classInfo.group_name}</span>}
             </p>
           </div>
         </div>
 
-        <h1 className="font-heading font-bold text-white text-xl mb-1">Student Sign In</h1>
-        <p className="text-sm text-white/55 mb-5">Use your Admission Number (or Register Number) and password to continue.</p>
+        <h1 className="font-heading font-bold text-white text-xl mb-1">{t("Student Sign In")}</h1>
+        <p className="text-sm text-white/55 mb-5">{t("Use your Admission Number (or Register Number) and password to continue.")}</p>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
             <label className="block text-xs font-semibold text-white/70 mb-1.5" htmlFor="register">
-              Admission Number
+              {t("Admission Number")}
             </label>
             <input
               id="register"
@@ -184,7 +193,7 @@ function SignInCard({ classInfo, onBack }) {
               type="text"
               required
               autoComplete="username"
-              placeholder="e.g. 12345"
+              placeholder={t("e.g. 12345")}
               value={form.register}
               onChange={handleChange}
               className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder:text-white/30 focus:border-gold outline-none"
@@ -192,7 +201,7 @@ function SignInCard({ classInfo, onBack }) {
           </div>
           <div>
             <label className="block text-xs font-semibold text-white/70 mb-1.5" htmlFor="password">
-              Password
+              {t("Password")}
             </label>
             <div className="relative">
               <input
@@ -201,7 +210,7 @@ function SignInCard({ classInfo, onBack }) {
                 type={showPassword ? "text" : "password"}
                 required
                 autoComplete="current-password"
-                placeholder="Enter your password"
+                placeholder={t("Enter your password")}
                 value={form.password}
                 onChange={handleChange}
                 className="w-full px-4 py-3 pr-11 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder:text-white/30 focus:border-gold outline-none"
@@ -209,7 +218,7 @@ function SignInCard({ classInfo, onBack }) {
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? t("Hide password") : t("Show password")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70 transition-colors"
               >
                 <Icon name={showPassword ? "EyeOff" : "Eye"} size={17} />
@@ -232,14 +241,14 @@ function SignInCard({ classInfo, onBack }) {
             className="flex items-center justify-center gap-2 bg-gold text-navy-dark font-semibold text-sm py-3.5 rounded-full hover:bg-gold-light transition-colors mt-1 disabled:opacity-60"
           >
             {submitting ? <Icon name="Loader2" size={16} className="animate-spin" /> : <Icon name="ArrowRight" size={16} />}
-            {submitting ? "Signing in…" : "Sign In"}
+            {submitting ? t("Signing in…") : t("Sign In")}
           </button>
         </form>
 
         <p className="text-xs text-white/40 text-center mt-5">
-          Lost access or number changed?{" "}
+          {t("Lost access or number changed?")}{" "}
           <Link to="/contact" className="text-gold-light hover:text-gold font-semibold transition-colors">
-            Contact your Class Teacher
+            {t("Contact your Class Teacher")}
           </Link>
         </p>
       </div>

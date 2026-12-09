@@ -12,12 +12,14 @@ import { useToast } from "../../components/ui/Toast";
 import { useAlerts } from "../../context/AlertsContext";
 import { BLOOD_GROUPS, normalizeBloodGroup } from "../../constants/academic";
 import { capitalizeFirst, capitalizeWords } from "../../hooks/useAutoCapitalize";
+import { translateMessage, useT } from "../../i18n";
 
 // The only fields a student may change themselves (mirrors backend StudentSelfUpdate).
 const EDITABLE = ["date_of_birth", "blood_group", "father_name", "mother_name", "address"];
 const mediumLabels = { TM: "Tamil", EM: "English" };
 
 export default function MyProfile() {
+  const { t } = useT();
   const { data: profile, loading, error, setData } = useApiResource("/students/me/profile");
   const [editing, setEditing] = useState(false);
   const { profileMissing, refresh: refreshAlerts } = useAlerts();
@@ -25,8 +27,8 @@ export default function MyProfile() {
   return (
     <div>
       <PortalPageHeader
-        title="My Profile"
-        description="Your personal and academic details."
+        title={t("My Profile")}
+        description={t("Your personal and academic details.")}
         actions={
           profile &&
           !editing && (
@@ -38,16 +40,16 @@ export default function MyProfile() {
               }`}
             >
               <Icon name="Pencil" size={15} />
-              Edit Profile
+              {t("Edit Profile")}
             </button>
           )
         }
       />
 
-      {error && <Banner tone="error" className="mb-4">{error.message}</Banner>}
+      {error && <Banner tone="error" className="mb-4">{translateMessage(error.message)}</Banner>}
       {profile && !editing && profileMissing.length > 0 && (
         <Banner tone="info" className="mb-4 max-w-2xl">
-          Your profile is incomplete. Tap <strong>Edit Profile</strong> and fill in: {profileMissing.join(", ")}.
+          {t("Your profile is incomplete. Tap Edit Profile and fill in: {fields}.", { fields: profileMissing.map((f) => t(f)).join(", ") })}
         </Banner>
       )}
       {loading && <ContentSkeleton rows={3} />}
@@ -55,20 +57,20 @@ export default function MyProfile() {
       {profile && !editing && (
         <Card className="p-6 max-w-2xl">
           <div className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
-            <Field label="Full Name" value={profile.full_name} />
-            <Field label="Register No" value={profile.registration_no} />
-            <Field label="Class" value={profile.class_code} />
-            <Field label="Admission No" value={profile.admission_no} />
-            <Field label="Gender" value={profile.gender} />
-            <Field label="Date of Birth" value={profile.date_of_birth ? formatDate(profile.date_of_birth) : null} />
-            <Field label="Blood Group" value={profile.blood_group} />
-            <Field label="Community" value={profile.community} />
-            <Field label="Medium" value={mediumLabels[profile.medium] || profile.medium} />
-            <Field label="EMIS No" value={profile.emis_no} />
-            <Field label="Father's Name" value={profile.father_name} />
-            <Field label="Mother's Name" value={profile.mother_name} />
-            <Field label="Parent Phone" value={profile.father_phone || profile.mother_phone || profile.guardian_phone} />
-            <Field label="Address" value={profile.address} full />
+            <Field label={t("Full Name")} value={profile.full_name} />
+            <Field label={t("Register No")} value={profile.registration_no} />
+            <Field label={t("Class")} value={profile.class_code} />
+            <Field label={t("Admission No")} value={profile.admission_no} />
+            <Field label={t("Gender")} value={profile.gender && t(profile.gender)} />
+            <Field label={t("Date of Birth")} value={profile.date_of_birth ? formatDate(profile.date_of_birth) : null} />
+            <Field label={t("Blood Group")} value={profile.blood_group} />
+            <Field label={t("Community")} value={profile.community} />
+            <Field label={t("Medium")} value={t(mediumLabels[profile.medium] || profile.medium)} />
+            <Field label={t("EMIS No")} value={profile.emis_no} />
+            <Field label={t("Father's Name")} value={profile.father_name} />
+            <Field label={t("Mother's Name")} value={profile.mother_name} />
+            <Field label={t("Parent Phone")} value={profile.father_phone || profile.mother_phone || profile.guardian_phone} />
+            <Field label={t("Address")} value={profile.address} full />
           </div>
         </Card>
       )}
@@ -89,6 +91,7 @@ export default function MyProfile() {
 }
 
 function EditForm({ profile, onCancel, onSaved }) {
+  const { t } = useT();
   const toast = useToast();
   const [form, setForm] = useState(() => ({
     date_of_birth: profile.date_of_birth || "",
@@ -118,10 +121,10 @@ function EditForm({ profile, onCancel, onSaved }) {
     setSaving(true);
     try {
       const updated = await api.patch("/students/me/profile", changes);
-      toast.success("Profile updated successfully");
+      toast.success(t("Profile updated successfully"));
       onSaved(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save your profile. Please try again.");
+      setError(err instanceof ApiError ? translateMessage(err.message) : t("Could not save your profile. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -131,10 +134,10 @@ function EditForm({ profile, onCancel, onSaved }) {
     <Card className="p-6 max-w-2xl">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Banner tone="info">
-          You can update these details. For name, class, register / admission number or phone changes, contact your class teacher.
+          {t("You can update these details. For name, class, register / admission number or phone changes, contact your class teacher.")}
         </Banner>
         <div className="grid sm:grid-cols-2 gap-4">
-          <FormField label="Date of Birth" htmlFor="me_dob">
+          <FormField label={t("Date of Birth")} htmlFor="me_dob">
             <input
               id="me_dob"
               type="date"
@@ -144,15 +147,15 @@ function EditForm({ profile, onCancel, onSaved }) {
               className={inputClass}
             />
           </FormField>
-          <FormField label="Blood Group" htmlFor="me_blood">
+          <FormField label={t("Blood Group")} htmlFor="me_blood">
             <select id="me_blood" value={form.blood_group} onChange={(e) => set("blood_group", e.target.value)} className={inputClass}>
-              <option value="">Select…</option>
+              <option value="">{t("Select…")}</option>
               {bloodOptions.map((g) => (
                 <option key={g}>{g}</option>
               ))}
             </select>
           </FormField>
-          <FormField label="Father's Name" htmlFor="me_father">
+          <FormField label={t("Father's Name")} htmlFor="me_father">
             <input
               id="me_father"
               value={form.father_name}
@@ -160,7 +163,7 @@ function EditForm({ profile, onCancel, onSaved }) {
               className={inputClass}
             />
           </FormField>
-          <FormField label="Mother's Name" htmlFor="me_mother">
+          <FormField label={t("Mother's Name")} htmlFor="me_mother">
             <input
               id="me_mother"
               value={form.mother_name}
@@ -169,7 +172,7 @@ function EditForm({ profile, onCancel, onSaved }) {
             />
           </FormField>
         </div>
-        <FormField label="Address" htmlFor="me_address">
+        <FormField label={t("Address")} htmlFor="me_address">
           <textarea
             id="me_address"
             rows={3}
@@ -187,14 +190,14 @@ function EditForm({ profile, onCancel, onSaved }) {
             disabled={saving}
             className="flex-1 sm:flex-none sm:px-8 bg-gold text-navy-dark font-semibold text-sm py-3 rounded-full hover:bg-gold-light transition-colors disabled:opacity-60"
           >
-            {saving ? "Saving…" : "Save Changes"}
+            {saving ? t("Saving…") : t("Save Changes")}
           </button>
           <button
             type="button"
             onClick={onCancel}
             className="px-5 py-3 rounded-full text-sm font-semibold text-navy/60 hover:text-navy hover:bg-navy/5 transition-colors"
           >
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
       </form>

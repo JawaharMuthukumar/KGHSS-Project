@@ -17,6 +17,9 @@ import { AlertsProvider, useAlerts } from "../../context/AlertsContext";
 import { formatDate } from "../../utils/formatDate";
 import { useApiResource } from "../../hooks/useApiResource";
 import { SCHOOL_LOGO, SCHOOL_LOGO_ALT } from "../../constants/brand";
+import { useStudentLanguage, useT } from "../../i18n";
+import { translateAlert } from "../../i18n/alerts";
+import LanguageSwitch from "../../i18n/LanguageSwitch";
 
 /** Lets a teacher who is Class Teacher of several sections pick which one the portal pages work on. */
 function TeacherClassSwitcher({ className = "" }) {
@@ -57,6 +60,7 @@ const navLinkClass = ({ isActive }) =>
   }`;
 
 function NavItem({ item, count, attention = false, onNavigate, nested = false }) {
+  const { t } = useT();
   return (
     <NavLink
       to={item.to}
@@ -65,7 +69,7 @@ function NavItem({ item, count, attention = false, onNavigate, nested = false })
       className={(state) => `${navLinkClass(state)} ${nested ? "py-2" : ""} ${attention && !state.isActive ? "nav-attention text-white!" : ""}`}
     >
       <Icon name={item.icon} size={nested ? 15 : 17} />
-      <span className="truncate">{item.label}</span>
+      <span className="truncate">{t(item.label)}</span>
       <CountBadge count={count} className="ml-auto shrink-0" />
     </NavLink>
   );
@@ -112,7 +116,9 @@ const kindIcons = { certificate: "FileCheck2", leave: "CalendarDays", notes: "Bo
 
 /** Header bell: everything waiting on this user, plus unread notices. */
 function NotificationBell() {
-  const { items, unreadNotices, noticePath, counts } = useAlerts();
+  const { t } = useT();
+  const { items: rawItems, unreadNotices, noticePath, counts } = useAlerts();
+  const items = rawItems.map(translateAlert);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const total = (counts.certificates || 0) + (counts.leave || 0) + (counts.notes || 0) + (counts.homework || 0) + (unreadNotices || 0);
@@ -127,7 +133,7 @@ function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={total ? `${total} notifications` : "Notifications"}
+        aria-label={total ? t("{n} notifications", { n: total }) : t("Notifications")}
         aria-expanded={open}
         className="relative flex items-center justify-center w-10 h-10 rounded-full text-navy/70 hover:text-navy hover:bg-navy/5 transition-colors"
       >
@@ -138,12 +144,12 @@ function NotificationBell() {
         <>
           <button
             type="button"
-            aria-label="Close notifications"
+            aria-label={t("Close notifications")}
             onClick={() => setOpen(false)}
             className="fixed inset-0 z-40 cursor-default bg-transparent hover:bg-transparent"
           />
           <div className="absolute right-0 mt-2 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-navy/8 shadow-lg py-2">
-            <p className="px-4 pb-2 text-sm font-heading font-bold text-navy border-b border-navy/8">Notifications</p>
+            <p className="px-4 pb-2 text-sm font-heading font-bold text-navy border-b border-navy/8">{t("Notifications")}</p>
             <div className="max-h-96 overflow-y-auto">
               {unreadNotices > 0 && (
                 <button type="button" onClick={() => go(noticePath)} className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-navy/[0.04]">
@@ -152,9 +158,9 @@ function NotificationBell() {
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold text-navy">
-                      {unreadNotices} new notice{unreadNotices === 1 ? "" : "s"}
+                      {t(unreadNotices === 1 ? "{n} new notice" : "{n} new notices", { n: unreadNotices })}
                     </span>
-                    <span className="block text-xs text-navy/50">Tap to read</span>
+                    <span className="block text-xs text-navy/50">{t("Tap to read")}</span>
                   </span>
                 </button>
               )}
@@ -170,7 +176,7 @@ function NotificationBell() {
                   </span>
                 </button>
               ))}
-              {!items.length && !unreadNotices && <p className="px-4 py-6 text-sm text-center text-navy/45">You're all caught up.</p>}
+              {!items.length && !unreadNotices && <p className="px-4 py-6 text-sm text-center text-navy/45">{t("You're all caught up.")}</p>}
             </div>
             <PushToggle />
           </div>
@@ -182,6 +188,7 @@ function NotificationBell() {
 
 /** Bell footer: turn on phone notifications for this device (they arrive even when the portal is closed). */
 function PushToggle() {
+  const { t } = useT();
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -196,7 +203,7 @@ function PushToggle() {
     try {
       setState(await enablePush());
     } catch (err) {
-      setError(err.message || "Could not turn on notifications.");
+      setError(err.message || t("Could not turn on notifications."));
     } finally {
       setBusy(false);
     }
@@ -206,7 +213,7 @@ function PushToggle() {
     <div className="border-t border-navy/8 px-4 pt-2.5 pb-1 text-xs">
       {state === "on" && (
         <p className="flex items-center gap-1.5 text-emerald-600 font-semibold">
-          <Icon name="CircleCheck" size={14} /> Phone notifications are on for this device
+          <Icon name="CircleCheck" size={14} /> {t("Phone notifications are on for this device")}
         </p>
       )}
       {state === "off" && (
@@ -216,12 +223,12 @@ function PushToggle() {
           onClick={turnOn}
           className="w-full flex items-center justify-center gap-1.5 bg-gold text-navy-dark font-semibold py-2 rounded-full hover:bg-gold-light disabled:opacity-60"
         >
-          <Icon name="Bell" size={14} /> {busy ? "Turning on…" : "Turn on phone notifications"}
+          <Icon name="Bell" size={14} /> {busy ? t("Turning on…") : t("Turn on phone notifications")}
         </button>
       )}
-      {state === "blocked" && <p className="text-navy/55">Notifications are blocked for this site. Allow them in the browser / phone settings, then reopen the portal.</p>}
+      {state === "blocked" && <p className="text-navy/55">{t("Notifications are blocked for this site. Allow them in the browser / phone settings, then reopen the portal.")}</p>}
       {state === "install" && needsIosInstall() && (
-        <p className="text-navy/55">iPhone: tap Share → Add to Home Screen, open the portal from that icon, then turn on notifications here.</p>
+        <p className="text-navy/55">{t("iPhone: tap Share → Add to Home Screen, open the portal from that icon, then turn on notifications here.")}</p>
       )}
       {error && <p className="text-red-600 mt-1">{error}</p>}
     </div>
@@ -230,6 +237,7 @@ function PushToggle() {
 
 /** Phone/tablet bottom navigation: four everyday pages plus "More" (the full menu sheet). */
 function MobileTabBar({ role, counts, onMore, moreOpen }) {
+  const { t } = useT();
   const tabs = mobileTabs[role] || [];
   // A page that needs attention but has no tab of its own makes the More tab blink.
   const tabPaths = new Set(tabs.map((t) => t.to));
@@ -256,7 +264,7 @@ function MobileTabBar({ role, counts, onMore, moreOpen }) {
                   <Icon name={tab.icon} size={20} />
                   <CountBadge count={tab.badge && counts[tab.badge]} className="absolute -top-1 right-0.5 min-w-4! h-4! text-[10px]! px-1!" />
                 </span>
-                {tab.label}
+                {t(tab.label)}
               </>
             )}
           </NavLink>
@@ -266,7 +274,7 @@ function MobileTabBar({ role, counts, onMore, moreOpen }) {
             <Icon name="LayoutGrid" size={20} />
             {!moreOpen && <CountBadge count={moreCount} className="absolute -top-1 right-0.5 min-w-4! h-4! text-[10px]! px-1!" />}
           </span>
-          More
+          {t("More")}
         </button>
       </div>
     </nav>
@@ -275,10 +283,11 @@ function MobileTabBar({ role, counts, onMore, moreOpen }) {
 
 /** Bottom sheet listing every page of the role's menu as an app-style icon grid (account actions live in the header avatar menu). */
 function MoreSheet({ role, user, counts, onClose }) {
+  const { t } = useT();
   const items = flatNav(role);
   return (
     <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
-      <button type="button" aria-label="Close menu" onClick={onClose} className="absolute inset-0 bg-navy-dark/50" />
+      <button type="button" aria-label={t("Close menu")} onClick={onClose} className="absolute inset-0 bg-navy-dark/50" />
       <div className="relative bg-white rounded-t-3xl shadow-2xl max-h-[85svh] flex flex-col animate-[sheet-up_0.22s_ease-out] pb-[env(safe-area-inset-bottom)]">
         <div className="flex justify-center pt-2.5 pb-1">
           <span className="w-10 h-1.5 rounded-full bg-navy/15" />
@@ -290,10 +299,10 @@ function MoreSheet({ role, user, counts, onClose }) {
           <div className="min-w-0 flex-1">
             <p className="font-semibold text-navy truncate">{user?.full_name}</p>
             <p className="text-xs text-navy/50 truncate">
-              {user?.username} · {roleLabels[role]}
+              {user?.username} · {t(roleLabels[role])}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 flex items-center justify-center rounded-full text-navy/50">
+          <button type="button" onClick={onClose} aria-label={t("Close")} className="w-9 h-9 flex items-center justify-center rounded-full text-navy/50">
             <Icon name="X" size={20} />
           </button>
         </div>
@@ -318,7 +327,7 @@ function MoreSheet({ role, user, counts, onClose }) {
                 <Icon name={item.icon} size={20} />
                 <CountBadge count={item.badge && counts[item.badge]} className="absolute -top-1 -right-1 min-w-4! h-4! text-[10px]! px-1!" />
               </span>
-              {item.label}
+              {t(item.label)}
             </NavLink>
           ))}
         </div>
@@ -342,15 +351,18 @@ function readDarkMode() {
 
 /** The current page's menu label, for the compact phone app bar (longest matching path wins). */
 function usePageTitle(role) {
+  const { t } = useT();
   const { pathname } = useLocation();
   const match = flatNav(role)
     .filter((item) => pathname === item.to || (!item.end && pathname.startsWith(`${item.to}/`)))
     .sort((a, b) => b.to.length - a.to.length)[0];
-  return match?.label || roleLabels[role];
+  return t(match?.label || roleLabels[role]);
 }
 
 export default function PortalLayout({ role }) {
   const { user } = useAuth();
+  // English / Tamil applies to the student portal only; teachers and the HM always get English.
+  useStudentLanguage(role === "student");
   return (
     <AlertsProvider key={user?.username} role={role} username={user?.username}>
       <PortalShell role={role} />
@@ -359,6 +371,7 @@ export default function PortalLayout({ role }) {
 }
 
 function PortalShell({ role }) {
+  const { t } = useT();
   const { user, logout } = useAuth();
   const { counts: alertCounts, profileMissing } = useAlerts();
   const counts = { ...alertCounts, profile: profileMissing.length };
@@ -430,7 +443,7 @@ function PortalShell({ role }) {
           <img src={SCHOOL_LOGO} alt={SCHOOL_LOGO_ALT} className="w-10 h-10 rounded-full bg-white object-contain shrink-0" />
           <div className="min-w-0">
             <p className="font-heading font-bold text-sm leading-tight truncate">GHSS Kangayampalayam</p>
-            <p className="text-[11px] text-white/50">{roleLabels[role]}</p>
+            <p className="text-[11px] text-white/50">{t(roleLabels[role])}</p>
           </div>
         </div>
 
@@ -462,11 +475,11 @@ function PortalShell({ role }) {
             {/* Academic year the HM set (Academic Year page) — shown to every role */}
             {academicYear && (
               <span
-                title={`Academic year ${academicYear.label} · ${academicYear.range}`}
+                title={`${t("Academic Year")} ${academicYear.label} · ${academicYear.range}`}
                 className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-navy/70 bg-navy/[0.05] border border-navy/10 px-3 py-1.5 rounded-full whitespace-nowrap"
               >
                 <Icon name="CalendarRange" size={13} className="text-gold-dark" />
-                Academic Year {academicYear.display}
+                {t("Academic Year")} {academicYear.display}
               </span>
             )}
             <NotificationBell />
@@ -497,7 +510,7 @@ function PortalShell({ role }) {
               <>
                 <button
                   type="button"
-                  aria-label="Close menu"
+                  aria-label={t("Close menu")}
                   onClick={() => setMenuOpen(false)}
                   className="fixed inset-0 z-40 cursor-default bg-transparent hover:bg-transparent"
                 />
@@ -512,13 +525,13 @@ function PortalShell({ role }) {
                   <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-navy/8">
                     <span className="flex items-center gap-2 text-sm font-medium text-navy">
                       <Icon name={darkMode ? "Moon" : "Sun"} size={17} />
-                      {darkMode ? "Dark mode" : "Light mode"}
+                      {darkMode ? t("Dark mode") : t("Light mode")}
                     </span>
                     <button
                       type="button"
                       role="menuitemcheckbox"
                       aria-checked={darkMode}
-                      aria-label={`Switch to ${darkMode ? "light" : "dark"} mode`}
+                      aria-label={darkMode ? t("Switch to light mode") : t("Switch to dark mode")}
                       onClick={toggleDarkMode}
                       className={`relative h-6 w-11 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${darkMode ? "bg-navy" : "bg-navy/20"}`}
                     >
@@ -527,6 +540,16 @@ function PortalShell({ role }) {
                       </span>
                     </button>
                   </div>
+                  {/* Students only: English / Tamil, right under the theme switch */}
+                  {role === "student" && (
+                    <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-navy/8">
+                      <span className="flex items-center gap-2 text-sm font-medium text-navy">
+                        <Icon name="Languages" size={17} />
+                        {t("Language")}
+                      </span>
+                      <LanguageSwitch />
+                    </div>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -537,7 +560,7 @@ function PortalShell({ role }) {
                     className="flex items-center gap-3 w-full px-4 py-2.5 text-sm font-medium text-navy hover:bg-navy/5 transition-colors border-b border-navy/8"
                   >
                     <Icon name="KeyRound" size={17} />
-                    Change Password
+                    {t("Change Password")}
                   </button>
                   {isStaff && (
                     <button
@@ -588,7 +611,7 @@ function PortalShell({ role }) {
                     className="flex items-center gap-3 w-full px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
                   >
                     <Icon name="LogOut" size={17} />
-                    Sign out
+                    {t("Sign out")}
                   </button>
                 </div>
               </>
@@ -608,14 +631,14 @@ function PortalShell({ role }) {
             <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
               <Icon name="KeyRound" size={18} className="shrink-0" />
               <p className="flex-1 min-w-[12rem] text-sm">
-                <strong className="font-semibold">You're using the default password.</strong> Change it to keep your account safe.
+                <strong className="font-semibold">{t("You're using the default password.")}</strong> {t("Change it to keep your account safe.")}
               </p>
               <button
                 type="button"
                 onClick={() => setPasswordOpen(true)}
                 className="bg-gold text-navy-dark font-semibold text-sm px-4 py-2 rounded-full hover:bg-gold-light transition-colors max-sm:w-full"
               >
-                Change Password
+                {t("Change Password")}
               </button>
             </div>
           )}
@@ -623,14 +646,14 @@ function PortalShell({ role }) {
             <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-navy">
               <Icon name="UserRound" size={18} className="shrink-0 text-gold-dark" />
               <p className="flex-1 min-w-[12rem] text-sm">
-                <strong className="font-semibold">Complete your profile.</strong> Please fill in: {profileMissing.join(", ")}.
+                <strong className="font-semibold">{t("Complete your profile.")}</strong> {t("Please fill in: {fields}.", { fields: profileMissing.map((f) => t(f)).join(", ") })}
               </p>
               <button
                 type="button"
                 onClick={() => navigate("/student/profile")}
                 className="bg-gold text-navy-dark font-semibold text-sm px-4 py-2 rounded-full hover:bg-gold-light transition-colors max-sm:w-full"
               >
-                Update Profile
+                {t("Update Profile")}
               </button>
             </div>
           )}

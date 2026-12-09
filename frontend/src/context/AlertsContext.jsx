@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLocation } from "react-router-dom";
 import { api } from "../lib/apiClient";
 import { useToast } from "../components/ui/Toast";
+import { translate } from "../i18n";
+import { translateAlert } from "../i18n/alerts";
 
 /** Fired on window with `detail` = changed topics; useApiResource({ live }) listens for it. */
 export const LIVE_EVENT = "kghss:live";
@@ -82,13 +84,14 @@ export function AlertsProvider({ role, username, children }) {
       data.items
         .filter((i) => !prev.keys.has(i.key))
         .slice(0, 3)
+        .map(translateAlert)
         .forEach((i) => toast.info(i.title, { detail: i.detail, to: i.to }));
 
       if (noticePath && !onNoticePageRef.current) {
         data.notices
           .filter((n) => n.id > prev.maxNotice)
           .slice(0, 2)
-          .forEach((n) => toast.info("New notice", { detail: n.title, to: noticePath }));
+          .forEach((n) => toast.info(translate("New notice"), { detail: n.title, to: noticePath }));
       }
     } else if (readSeen(username) == null) {
       // First visit ever: start counting from now instead of flagging every old notice.

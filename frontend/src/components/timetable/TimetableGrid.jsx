@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { WEEKDAYS, WEEKDAY_NAMES, PERIODS } from "../portal/timetableConstants";
 import { useT } from "../../i18n";
+import { taShort } from "../../i18n/ta";
 
 // JS getDay(): 0 = Sun … 6 = Sat → backend weekday 0 (Mon) … 4 (Fri); weekends show Monday.
 const todayWeekday = () => {
@@ -13,7 +14,7 @@ const todayWeekday = () => {
  * Tablet/desktop: days as rows, periods as columns. Phone: pick a day, then its periods as a list.
  */
 export default function TimetableGrid({ renderCell, cellClassName = "min-w-[6.5rem]" }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [day, setDay] = useState(todayWeekday);
 
   return (
@@ -39,7 +40,7 @@ export default function TimetableGrid({ renderCell, cellClassName = "min-w-[6.5r
           {PERIODS.map((period) => (
             <li key={period} className="flex items-center gap-3">
               <span className="flex flex-col items-center justify-center w-11 h-11 rounded-xl bg-navy/[0.06] text-navy shrink-0 leading-none">
-                <span className="text-[9px] font-semibold uppercase text-navy/45">{t("Period")}</span>
+                <span className="text-[9px] font-semibold uppercase text-navy/45">{lang === "ta" ? taShort.Period : t("Period")}</span>
                 <span className="text-sm font-bold">{period}</span>
               </span>
               <div className="flex-1 min-w-0 text-left [&_p]:text-left">{renderCell(day, period)}</div>

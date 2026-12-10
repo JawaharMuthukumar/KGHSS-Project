@@ -306,6 +306,14 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /*
+ * Tamil (student pages, <html lang="ta">): letter spacing pulls Tamil letters apart and uppercase means nothing,
+ * so small "eyebrow" labels drop both. English pages are untouched.
+ */
+html[lang="ta"] [class*="tracking-"] {
+  letter-spacing: normal;
+}
+
+/*
  * Portal dark mode: PortalLayout puts `portal-dark` on <html> while a portal page is open
  * (the public site never gets it). Screen only, so printing always uses the light palette.
  * "Paper" sheets (`bg-white text-black` report formats and `.report-card`) stay light even

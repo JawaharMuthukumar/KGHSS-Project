@@ -27,7 +27,8 @@ export default function StatCard({ label, value, icon, tone = "navy", to, hint }
         <p className="text-2xl font-heading font-bold text-navy leading-tight">
           {value === undefined || value === null ? "—" : value}
         </p>
-        <p className="text-xs text-navy/55 mt-0.5 truncate">{label}</p>
+        {/* Up to two lines (Tamil labels are longer), then cut */}
+        <p className="text-xs text-navy/55 mt-0.5 leading-snug line-clamp-2">{label}</p>
       </div>
       {to && <Icon name="ChevronRight" size={16} className="ml-auto text-navy/25 group-hover:text-gold-dark shrink-0" />}
     </Card>

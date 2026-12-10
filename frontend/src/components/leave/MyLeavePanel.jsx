@@ -57,7 +57,7 @@ export default function MyLeavePanel({ types, approverLabel }) {
   };
 
   return (
-    <div className="grid lg:grid-cols-3 gap-5">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <Card className="p-5 lg:col-span-1">
         <h2 className="font-heading font-bold text-navy text-sm mb-4">{t("Apply for Leave")}</h2>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

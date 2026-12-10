@@ -47,7 +47,8 @@ export default function MyCertificates() {
         description={t("Request a certificate. Your class teacher approves it, then the Head Master prints it — collect it from the Head Master's office.")}
       />
 
-      <div className="grid lg:grid-cols-3 gap-5">
+      {/* grid-cols-1 (not the implicit auto column): a long select option must not widen the page on phones */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <Card className="p-5 lg:col-span-1">
           <h2 className="font-heading font-bold text-navy text-sm mb-4">{t("Request a Certificate")}</h2>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">

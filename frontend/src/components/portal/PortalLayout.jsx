@@ -20,6 +20,7 @@ import { SCHOOL_LOGO, SCHOOL_LOGO_ALT } from "../../constants/brand";
 import { useStudentLanguage, useT } from "../../i18n";
 import { translateAlert } from "../../i18n/alerts";
 import LanguageSwitch from "../../i18n/LanguageSwitch";
+import { taShort } from "../../i18n/ta";
 
 /** Lets a teacher who is Class Teacher of several sections pick which one the portal pages work on. */
 function TeacherClassSwitcher({ className = "" }) {
@@ -237,17 +238,20 @@ function PushToggle() {
 
 /** Phone/tablet bottom navigation: four everyday pages plus "More" (the full menu sheet). */
 function MobileTabBar({ role, counts, onMore, moreOpen }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const tabLabel = (label) => (lang === "ta" && taShort[label]) || t(label);
   const tabs = mobileTabs[role] || [];
   // A page that needs attention but has no tab of its own makes the More tab blink.
   const tabPaths = new Set(tabs.map((t) => t.to));
   const moreAttention = flatNav(role).some((i) => i.attention && counts[i.attention] && !tabPaths.has(i.to));
   // Badges of pages without a tab (e.g. a student's unread notices) are added up on More, so they aren't missed.
   const moreCount = flatNav(role).reduce((n, i) => n + (i.badge && !tabPaths.has(i.to) ? counts[i.badge] || 0 : 0), 0);
+  // One line per label (Tamil words are longer): never wrap, slightly smaller in Tamil, cut with … if still too long
   const itemClass = (active) =>
-    `flex-1 flex flex-col items-center justify-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold transition-colors ${
+    `flex-1 min-w-0 flex flex-col items-center justify-start gap-0.5 pt-2 pb-1.5 ${lang === "ta" ? "text-[10px]" : "text-[11px]"} font-semibold transition-colors ${
       active ? "text-navy" : "text-navy/45"
     }`;
+  const textClass = "block max-w-full truncate whitespace-nowrap px-0.5";
   const pill = (active) => `relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${active ? "bg-gold/25" : ""}`;
 
   return (
@@ -264,7 +268,7 @@ function MobileTabBar({ role, counts, onMore, moreOpen }) {
                   <Icon name={tab.icon} size={20} />
                   <CountBadge count={tab.badge && counts[tab.badge]} className="absolute -top-1 right-0.5 min-w-4! h-4! text-[10px]! px-1!" />
                 </span>
-                {t(tab.label)}
+                <span className={textClass}>{tabLabel(tab.label)}</span>
               </>
             )}
           </NavLink>
@@ -274,7 +278,7 @@ function MobileTabBar({ role, counts, onMore, moreOpen }) {
             <Icon name="LayoutGrid" size={20} />
             {!moreOpen && <CountBadge count={moreCount} className="absolute -top-1 right-0.5 min-w-4! h-4! text-[10px]! px-1!" />}
           </span>
-          {t("More")}
+          <span className={textClass}>{t("More")}</span>
         </button>
       </div>
     </nav>

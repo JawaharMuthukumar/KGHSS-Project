@@ -40,7 +40,7 @@ from app.api.student_blocks import REASONS as BLOCK_REASONS, block_brief, log_bl
 from app.models.entities import (Account, AcademicClass, Teacher, Student, ClassTeacherAssignment,
     SubjectTeacherAssignment, Assessment, Mark, AttendanceMonth, AttendanceRecord, TimetableEntry,
     Notice, CertificateRequest, LeaveRequest, ComplaintThread, ComplaintMessage, SchoolEvent, GalleryItem, ContactMessage,
-    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal, NoticeFile, StudentBlock, SubjectCoTeacher)
+    PagePost, PagePostImage, LessonPlan, AccountSignature, Homework, NoticeDismissal, NoticeFile, StudentBlock, SubjectCoTeacher, ReportCardView)
 from app.schemas.common import (ClassIn, ClassTeacherIn, SubjectTeacherIn, TeacherCreate, TeacherUpdate,
     StudentCreate, StudentUpdate, StudentSelfUpdate, MarksIn, AttendanceIn, TimetableIn, NoticeIn, NoticeUpdate, CertificateIn, DecisionIn,
     LeaveRequestIn, ComplaintMessageIn, EventIn, EventUpdate, GalleryIn, PublicContactIn)
@@ -213,6 +213,36 @@ def update_teacher(teacher_id: int, data: TeacherUpdate, db: Session = Depends(g
     db.commit(); return {"id": teacher.id, "employee_id": teacher.employee_id, "full_name": teacher.account.full_name, "subject": teacher.subject, "phone": teacher.phone, "is_active": teacher.account.is_active}
 
 
+# The school's default passwords, used when the HM resets a forgotten one (same as when the account was made).
+DEFAULT_TEACHER_PASSWORD = "12345678"  # also Add Teacher's default (frontend pages/admin/Teachers.jsx)
+
+
+def default_student_password(student: Student) -> str:
+    """Parent's mobile (father's, else mother's — as Add Student sets it); admission / register no when none is valid."""
+    for phone in (student.guardian_phone, student.father_phone, student.mother_phone):
+        digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+        if len(digits) == 10: return digits
+    return student.admission_no or student.registration_no
+
+
+def reset_account_password(db: Session, account: Account, password: str, nag: bool) -> None:
+    """Set the default password, and clear a wrong-password lock so they can sign in at once (caller commits)."""
+    from app.api.auth import clear_login_lock
+    account.password_hash = hash_password(password)
+    account.password_is_default = nag
+    clear_login_lock(db, account)
+
+
+@router.post("/teachers/{teacher_id}/reset-password", summary="HM: reset a teacher's password to the school default")
+def reset_teacher_password(teacher_id: int, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    teacher = db.get(Teacher, teacher_id)
+    if not teacher: raise HTTPException(404, "Teacher not found")
+    # Temporary like a new teacher's: the portal asks them to change it after signing in.
+    reset_account_password(db, teacher.account, DEFAULT_TEACHER_PASSWORD, nag=True)
+    db.commit()
+    return {"full_name": teacher.account.full_name, "username": teacher.account.username, "password": DEFAULT_TEACHER_PASSWORD}
+
+
 @router.delete("/teachers/{teacher_id}", status_code=204, response_class=Response)
 def delete_teacher(teacher_id: int, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
     teacher = db.get(Teacher, teacher_id)
@@ -363,6 +393,17 @@ def update_student(student_id: int, data: StudentUpdate, db: Session = Depends(g
         student.guardian_phone = student.father_phone or student.mother_phone or student.guardian_phone
     db.commit(); db.refresh(student)
     return student_detail(student)
+
+
+@router.post("/students/{student_id}/reset-password", summary="HM: reset a student's password to the parent's mobile")
+def reset_student_password(student_id: int, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    student = db.get(Student, student_id)
+    if not student: raise HTTPException(404, "Student not found")
+    password = default_student_password(student)
+    # Like a new student's: the parent's number is their normal password, so no "change it" reminder.
+    reset_account_password(db, student.account, password, nag=False)
+    db.commit()
+    return {"full_name": student.account.full_name, "username": student.account.username, "password": password}
 
 
 @router.delete("/students/{student_id}", status_code=204, response_class=Response, summary="Delete a student and their records (HM only)")
@@ -678,6 +719,13 @@ def build_report_cards(db: Session, cls: AcademicClass, only_student_id: int | N
 
     # Attendance is recorded per month; each exam row shows June up to that exam's chosen month.
     attendance = {t: exam_attendance(db, cls, a) for t, a in assessments.items()}
+    # When the student / parent first opened the card with each exam published (screen-only tick, Parent Sign box)
+    seen = {}
+    if assessments:
+        views = db.query(ReportCardView).filter(ReportCardView.assessment_id.in_([a.id for a in assessments.values()]))
+        if only_student_id is not None: views = views.filter(ReportCardView.student_id == only_student_id)
+        term_of_id = {a.id: t for t, a in assessments.items()}
+        seen = {(v.student_id, term_of_id[v.assessment_id]): f"{v.seen_at.isoformat(timespec='seconds')}Z" for v in views}
 
     full = 100 * len(subjects)
     # Per-exam subject maximum from the mark scheme; the pass mark is 35% of it.
@@ -706,7 +754,7 @@ def build_report_cards(db: Session, cls: AcademicClass, only_student_id: int | N
             total = term_total(term, s.id)
             att = attendance.get(term)
             rows.append({"term": term, "scores": scores, "splits": splits, "total": total, "remark": report_remark(total * 100 / (term_max[term] * len(subjects))),
-                "rank": ranks.get((term, s.id)),
+                "rank": ranks.get((term, s.id)), "seen_at": seen.get((s.id, term)),
                 "class_top": class_top[term], "attendance": {"present": att[1][s.id], "working": att[0]} if att and att[1].get(s.id) is not None else None, **limits})
         cards.append({"student_id": s.id, "registration_no": s.registration_no, "name": s.account.full_name, "rows": rows})
     # Class teacher's signature per exam they signed (printed cards only — never sent to the student portal)
@@ -724,12 +772,26 @@ def class_report_cards(class_code: str, db: Session = Depends(get_db), account: 
     return build_report_cards(db, cls, with_signatures=True)
 
 
+def mark_report_card_seen(db: Session, student: Student) -> None:
+    """The student / parent is opening their card: note the first time for every published exam that has their marks."""
+    exams = published_exams(db, student.school_class, student.id)
+    if not exams: return
+    have_marks = {aid for (aid,) in db.query(Mark.assessment_id).filter(Mark.student_id == student.id, Mark.assessment_id.in_([a.id for a in exams])).distinct()}
+    done = {aid for (aid,) in db.query(ReportCardView.assessment_id).filter(ReportCardView.student_id == student.id)}
+    new = [aid for aid in have_marks if aid not in done]
+    if not new: return
+    now = datetime.utcnow()
+    db.add_all(ReportCardView(student_id=student.id, assessment_id=aid, seen_at=now) for aid in new)
+    db.commit()
+
+
 @router.get("/students/{student_id}/report-card", summary="One student's progress card")
 def student_report_card(student_id: int, db: Session = Depends(get_db), account: Account = Depends(current_account)):
     student = db.get(Student, student_id)
     if not student: raise HTTPException(404, "Student not found")
     if account.role == "student" and student.account_id != account.id: raise HTTPException(403, "Report card access denied")
     if account.role == "teacher" and not can_access_class(db, account, student.school_class): raise HTTPException(403, "Class access denied")
+    if account.role == "student": mark_report_card_seen(db, student)
     # Staff printing a single card see the class teacher's signature; the student portal never gets it
     data = build_report_cards(db, student.school_class, only_student_id=student.id, with_signatures=account.role != "student")
     card = data["cards"][0]

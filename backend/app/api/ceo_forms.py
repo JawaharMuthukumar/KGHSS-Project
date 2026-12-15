@@ -333,18 +333,19 @@ def build_pdf(form: dict) -> BytesIO:
     story.append(Spacer(1, 2))
     th1 = [_p("S. No", 8, True), _p("Name of the Teacher", 8, True), _p("Subject", 8, True), _p("No.of Students", 8, True), "", "",
            _p("Pass %", 8, True), _p("No.of Centum", 7, True), _p("Fail only this subject", 7, True), _p("Average Mark", 8, True),
-           _p("Lowest Mark", 7, True), _p("Highest Mark", 7, True), _p(L["t_prev"], 6.5, True), _p(L["t_cur"], 6.5, True)]
-    th2 = ["", "", "", _p("Appeared", 8, True), _p("Passed", 8, True), _p("Failed", 8, True)] + [""] * 8
+           _p("Lowest Mark", 7, True), _p("Highest Mark", 7, True), _p(L["t_prev"], 6.5, True)]
+    # (No "this exam Pass %" column: it was always the same number as Pass % — removed at the HM's request.)
+    th2 = ["", "", "", _p("Appeared", 8, True), _p("Passed", 8, True), _p("Failed", 8, True)] + [""] * 7
     rows = [th1, th2]
     for i, rid in enumerate(form["teacher_rows"], 1):
         k = lambda f: val(f"t.{rid}.{f}")
         rows.append([str(i), _p(k("name"), 8, align=0), _p(k("subject_label"), 8, align=0), k("appeared"), k("passed"), k("failed"), k("pass"),
-                     k("centum"), k("only"), k("avg"), k("low"), k("high"), k("prev"), k("cur")])
+                     k("centum"), k("only"), k("avg"), k("low"), k("high"), k("prev")])
     # Blank numbered rows like the paper form, as many as still fit on the one page
     for i in range(len(form["teacher_rows"]) + 1, max(len(form["teacher_rows"]), 18 if grade == 10 else 14) + 1):
-        rows.append([str(i)] + [""] * 13)
-    widths = [W * 0.035, W * 0.17, W * 0.12, W * 0.07, W * 0.07, W * 0.06, W * 0.055, W * 0.05, W * 0.055, W * 0.07, W * 0.06, W * 0.06, W * 0.0625, W * 0.0625]
-    spans = [((c, 0), (c, 1)) for c in (0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13)] + [((3, 0), (5, 0))]
+        rows.append([str(i)] + [""] * 12)
+    widths = [W * 0.035, W * 0.2, W * 0.1525, W * 0.07, W * 0.07, W * 0.06, W * 0.055, W * 0.05, W * 0.055, W * 0.07, W * 0.06, W * 0.06, W * 0.0625]
+    spans = [((c, 0), (c, 1)) for c in (0, 1, 2, 6, 7, 8, 9, 10, 11, 12)] + [((3, 0), (5, 0))]
     story.append(_table(rows, widths, spans, heights=[18, 18] + [16] * (len(rows) - 2)))
     doc.build(story)
     out.seek(0)

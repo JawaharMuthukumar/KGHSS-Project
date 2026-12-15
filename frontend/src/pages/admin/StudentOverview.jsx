@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "../../components/portal/ConfirmDialog";
+import ResetPasswordButton from "../../components/portal/ResetPasswordButton";
 import { inputClass } from "../../components/portal/FormField";
 import { useToast } from "../../components/ui/Toast";
 import { api, ApiError } from "../../lib/apiClient";
@@ -85,6 +86,7 @@ export default function StudentOverview() {
             <Icon name="Pencil" size={14} />
             Edit profile
           </button>
+          <ResetPasswordButton path={`/students/${studentId}/reset-password`} name={profile.full_name} defaultText="the parent's mobile number" />
           <button
             type="button"
             disabled={!reportCard}

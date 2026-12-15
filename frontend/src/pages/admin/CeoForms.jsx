@@ -388,7 +388,6 @@ export default function CeoForms() {
                 <H rowSpan={2}>Lowest Mark</H>
                 <H rowSpan={2}>Highest Mark</H>
                 <H rowSpan={2} className="text-[9px]">{L.t_prev}</H>
-                <H rowSpan={2} className="text-[9px]">{L.t_cur}</H>
               </tr>
               <tr>
                 <H>Appeared</H>
@@ -404,12 +403,11 @@ export default function CeoForms() {
                   {C({ k: `t.${rid}.subject_label`, className: "!text-left" })}
                   {TEACHER_FIELDS.map((f) => C({ key: f, k: `t.${rid}.${f}` }))}
                   {C({ k: `t.${rid}.prev` })}
-                  {C({ k: `t.${rid}.cur` })}
                 </tr>
               ))}
               {data.teacher_rows.length === 0 && (
                 <tr>
-                  <td colSpan={14} className="border border-black px-2 py-4 text-center text-black/50">No subject teachers with marks for this exam.</td>
+                  <td colSpan={13} className="border border-black px-2 py-4 text-center text-black/50">No subject teachers with marks for this exam.</td>
                 </tr>
               )}
             </tbody>

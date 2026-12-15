@@ -32,6 +32,15 @@ class Account(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class ReportCardView(Base):
+    """When a student / parent first opened their report card with this exam published (the screen-only tick in the
+    card's Parent Sign box for the student, class teacher and HM — never printed)."""
+    __tablename__ = "report_card_views"
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class LoginLock(Base):
     """Wrong-password count per account; 3 in a row lock its sign-in for 10 minutes (kept out of `accounts` so a
     failed login doesn't touch that table and its change counter)."""

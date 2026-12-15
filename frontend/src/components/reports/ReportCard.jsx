@@ -59,6 +59,26 @@ function Bi({ ta, en, extra, nowrap = false }) {
 }
 
 /** A failing mark is circled in red (and tinted) so it stands out on screen and on paper. */
+/** Green tick + IST date and time the card was first opened from the student's login. Screen only: hidden in print
+ *  (print:hidden) and dropped from printElement's copy (data-screen-only). */
+function SeenTick({ at }) {
+  const d = new Date(at);
+  const ist = (opts) => d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...opts });
+  const date = ist({ day: "2-digit", month: "2-digit", year: "2-digit" });
+  const time = ist({ hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
+  return (
+    <span
+      data-screen-only
+      title={`Seen by student / parent on ${date} at ${time}`}
+      className="print:hidden flex flex-col items-center justify-center leading-[1.05] text-emerald-700 whitespace-nowrap"
+    >
+      <span className="text-[11px] font-bold leading-none">✓</span>
+      <span className="text-[7.5px] font-semibold">{date}</span>
+      <span className="text-[7.5px]">{time}</span>
+    </span>
+  );
+}
+
 function Score({ value, passMark = PASS_MARK }) {
   if (typeof value !== "number" || value >= passMark) return value ?? "";
   return (
@@ -219,7 +239,10 @@ const ReportCard = forwardRef(function ReportCard({ meta, card }, ref) {
                 )}
               </td>
               <td className={cell}>{r.total != null ? r.class_top ?? "" : ""}</td>
-              <td className={cell}></td>
+              {/* Parent Sign stays blank on paper (signed by hand). On screen: when the student / parent first opened this card */}
+              <td className={`${cell} !p-0`}>
+                {r.seen_at && <SeenTick at={r.seen_at} />}
+              </td>
             </tr>
           ))}
         </tbody>

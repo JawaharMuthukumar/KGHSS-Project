@@ -9,11 +9,14 @@ export function printElement(element, { orientation = "landscape", title = docum
   document.body.appendChild(iframe);
 
   const styles = [...document.querySelectorAll('style, link[rel="stylesheet"]')].map((n) => n.outerHTML).join("");
+  // Screen-only marks (e.g. the report card's "parent has seen it" tick) never go on paper
+  const copy = element.cloneNode(true);
+  copy.querySelectorAll("[data-screen-only]").forEach((n) => n.remove());
   const doc = iframe.contentDocument;
   doc.open();
   doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>${styles}
     <style>@page{size:A4 ${orientation};margin:8mm}body{background:#fff!important;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style>
-    </head><body>${element.outerHTML}</body></html>`);
+    </head><body>${copy.outerHTML}</body></html>`);
   doc.close();
 
   // Wait for something to finish loading, but never hang the print button (fallback after `ms`).

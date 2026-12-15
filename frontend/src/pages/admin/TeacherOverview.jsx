@@ -5,6 +5,7 @@ import Icon from "../../components/ui/Icon";
 import Badge from "../../components/ui/Badge";
 import Banner from "../../components/portal/Banner";
 import StatCard from "../../components/portal/StatCard";
+import ResetPasswordButton from "../../components/portal/ResetPasswordButton";
 import TeacherWeekGrid from "../../components/timetable/TeacherWeekGrid";
 import { HBars } from "../../components/charts/Charts";
 import { inputClass } from "../../components/portal/FormField";
@@ -84,6 +85,7 @@ export default function TeacherOverview() {
             <Icon name="Pencil" size={14} />
             Edit
           </button>
+          <ResetPasswordButton path={`/teachers/${t.id}/reset-password`} name={t.full_name} defaultText="12345678 (they are asked to change it after signing in)" />
           <button
             type="button"
             disabled={busy}

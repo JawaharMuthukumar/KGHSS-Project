@@ -6,6 +6,7 @@ import Banner from "../../components/portal/Banner";
 import Icon from "../../components/ui/Icon";
 import { inputClass } from "../../components/portal/FormField";
 import ClassMarkReport from "../../components/reports/ClassMarkReport";
+import ClassReportCards from "../../components/reports/ClassReportCards";
 import ConsolidatedReport from "../../components/reports/ConsolidatedReport";
 import AnalyticsReport from "../../components/reports/AnalyticsReport";
 import { useApiResource } from "../../hooks/useApiResource";
@@ -16,6 +17,8 @@ const ALL = "ALL"; // "All Classes": school-wide averages instead of a single cl
 
 const tabs = [
   { id: "mark-report", label: "Class Mark Report", needsClass: true },
+  // Every exam of the year is on each card, so this tab ignores the exam dropdown; view + print only (the class teacher signs)
+  { id: "report-cards", label: "Report Cards", needsClass: true },
   { id: "analytics", label: "Analytics", needsClass: false },
   { id: "consolidated", label: "Consolidated Report", needsClass: false },
 ];
@@ -48,7 +51,7 @@ export default function ResultsReports() {
 
   return (
     <div>
-      <PortalPageHeader title="Results & Reports" description="Class mark reports, results analytics and the consolidated report." />
+      <PortalPageHeader title="Results & Reports" description="Class mark reports, report cards, results analytics and the consolidated report." />
 
       <Card className="p-4 mb-5 flex flex-wrap gap-3 items-center">
         <select value={classCode} onChange={(e) => selectClass(e.target.value)} className={inputClass + " max-w-[10rem]"}>
@@ -120,6 +123,7 @@ export default function ResultsReports() {
         </div>
       )}
       {tab === "mark-report" && !showAll && <ClassMarkReport classCode={classCode} term={term} />}
+      {tab === "report-cards" && !showAll && <ClassReportCards classCode={classCode} />}
       {tab === "analytics" && <AnalyticsReport
           term={term}
           studentHref={(id) => `/admin/students/${id}`}

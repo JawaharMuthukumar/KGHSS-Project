@@ -20,7 +20,7 @@ const tabs = [
   // Every exam of the year is on each card, so this tab ignores the exam dropdown; view + print only (the class teacher signs)
   { id: "report-cards", label: "Report Cards", needsClass: true },
   { id: "analytics", label: "Analytics", needsClass: false },
-  { id: "consolidated", label: "Consolidated Report", needsClass: false },
+  { id: "consolidated", label: "School Result Summary", needsClass: false },
 ];
 
 export default function ResultsReports() {
@@ -51,7 +51,7 @@ export default function ResultsReports() {
 
   return (
     <div>
-      <PortalPageHeader title="Results & Reports" description="Class mark reports, report cards, results analytics and the consolidated report." />
+      <PortalPageHeader title="Results & Reports" description="Class mark reports, report cards, results analytics and the whole school's result summary." />
 
       <Card className="p-4 mb-5 flex flex-wrap gap-3 items-center">
         <select value={classCode} onChange={(e) => selectClass(e.target.value)} className={inputClass + " max-w-[10rem]"}>

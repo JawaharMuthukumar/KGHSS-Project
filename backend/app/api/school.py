@@ -2036,102 +2036,102 @@ def school_report(db: Session = Depends(get_db), _: Account = Depends(require_ro
     return {"class_count":db.query(func.count(AcademicClass.id)).filter_by(is_active=True).scalar(),"teacher_count":db.query(func.count(Teacher.id)).join(Account).filter(Account.is_active.is_(True)).scalar(),"student_count":db.query(func.count(Student.id)).join(Account).filter(Account.is_active.is_(True)).scalar(),"assessment_count":db.query(func.count(Assessment.id)).scalar(),"attendance_month_count":db.query(func.count(AttendanceMonth.id)).scalar()}
 
 
-@router.get("/reports/consolidated")
+@router.get("/reports/consolidated", summary="HM: the whole school's result for one exam (School Result Summary)")
 def consolidated_report(term: str = Query(...), academic_year: str | None = None, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
-    """Deep exam-analysis view: enrollment/result summary, subject stats, distribution histograms, section comparison, top rank holders."""
-    PASS_MARK = 35
-    empty = {"term":term,"academic_year":academic_year,"enrollment_summary":[],"subject_stats":[],"marks_distribution":[],"subjects_failed_histogram":[],"section_comparison":[],"top_rank_holders":[]}
-
-    # Default to the running year, so the same exam name from an earlier year isn't mixed in.
-    academic_year = academic_year or current_academic_year(db)
-    assess_q = db.query(Assessment).filter_by(term=term, academic_year=academic_year)
-    assessments = assess_q.all()
+    """One exam, every class that wrote it, on one page: result by medium × boys / girls, school toppers, subject-wise
+    marks, marks bands, how many subjects students did not pass, and the sections of each standard side by side.
+    Same rules as Analytics and the CEO forms: a student passes only with the pass mark in every subject (absent = not
+    passed); "wrote the exam" = at least one subject written; medium is the class's (6A Tamil, 6B English …); only
+    students still in those classes are counted."""
+    academic_year = academic_year or current_academic_year(db)  # the same exam name from an earlier year isn't mixed in
+    empty = {"term": term, "academic_year": academic_year, "classes": [], "enrollment_summary": [], "enrollment_total": None,
+             "subject_stats": [], "marks_distribution": [], "subjects_failed_histogram": [], "section_comparison": [], "top_rank_holders": []}
+    assessments = db.query(Assessment).filter_by(term=term, academic_year=academic_year).all()
     if not assessments: return empty
-    assess_ids = [a.id for a in assessments]
-    assess_by_class = {a.class_id: a for a in assessments}
-
-    marks = load_marks(db, assess_ids)  # cached
+    class_ids = {a.class_id for a in assessments}
+    marks = load_marks(db, [a.id for a in assessments])  # cached
     if not marks: return empty
-    by_student = defaultdict(list)
-    for m in marks: by_student[m.student_id].append(m)
-
-    students = db.query(Student).filter(Student.id.in_(by_student.keys())).all()
+    students = db.query(Student).filter(Student.class_id.in_(class_ids), Student.status == "active").all()
     student_map = {s.id: s for s in students}
-
-    student_totals = {}
-    for sid, ms in by_student.items():
-        total = sum(m.score for m in ms); maximum = sum(m.maximum_score for m in ms)
-        failed = sum(1 for m in ms if not m.absent and not mark_passed(m.score, m.maximum_score, False, m.components))
-        student_totals[sid] = {"total": total, "maximum": maximum, "percentage": round(total*100/maximum, 2) if maximum else 0.0, "failed_subjects": failed}
-
-    # Enrollment & result summary, by medium x gender (roll = every currently enrolled student, not just this term's assessed classes)
-    enrollment = defaultdict(lambda: {"roll": 0, "appeared": 0, "passed": 0})
-    for s in db.query(Student).filter(Student.status == "active").all():
-        enrollment[(s.medium or "Unspecified", s.gender or "Unspecified")]["roll"] += 1
-    for sid, totals in student_totals.items():
-        s = student_map.get(sid)
-        if not s: continue
-        key = (s.medium or "Unspecified", s.gender or "Unspecified")
-        enrollment[key]["appeared"] += 1
-        if totals["percentage"] >= PASS_MARK: enrollment[key]["passed"] += 1
-    enrollment_summary = [
-        {"medium": k[0], "gender": k[1], "roll": v["roll"], "appeared": v["appeared"], "passed": v["passed"],
-         "pass_percent": round(v["passed"]*100/v["appeared"], 2) if v["appeared"] else None}
-        for k, v in sorted(enrollment.items())
-    ]
-
-    # Subject-wise stats (non-absent scores only)
-    by_subject = defaultdict(list)
+    by_student = defaultdict(list)
     for m in marks:
-        if not m.absent: by_subject[m.subject].append((m.score, mark_passed(m.score, m.maximum_score, False, m.components)))
-    subject_stats = [
-        {"subject": subj, "max": max(sc for sc, _ in vals), "min": min(sc for sc, _ in vals), "average": round(sum(sc for sc, _ in vals)/len(vals), 2),
-         "pass_percent": round(sum(1 for _, ok in vals if ok)*100/len(vals), 2)}
-        for subj, vals in sorted(by_subject.items())
-    ]
+        if m.student_id in student_map: by_student[m.student_id].append(m)
 
-    # Marks distribution: 10 equal bins over each student's overall percentage
-    bins = [0]*10
-    for totals in student_totals.values():
-        bins[min(int(totals["percentage"]//10), 9)] += 1
-    marks_distribution = [{"range": f"{i*10}-{i*10+10}", "count": bins[i]} for i in range(10)]
+    medium_of = lambda s: s.school_class.medium or s.medium or "Not set"
+    def gender_of(s):
+        g = (s.gender or "").strip().lower()
+        return "Boys" if g == "male" else "Girls" if g == "female" else "Not set"
 
-    # Subjects-failed histogram, split by gender (0, 1, 2, 3+)
-    failed_hist = defaultdict(lambda: {"male": 0, "female": 0, "other": 0})
-    for sid, totals in student_totals.items():
-        s = student_map.get(sid)
-        if not s: continue
-        bucket = totals["failed_subjects"] if totals["failed_subjects"] < 3 else "3+"
-        gender = (s.gender or "").lower()
-        gkey = "male" if gender == "male" else "female" if gender == "female" else "other"
-        failed_hist[bucket][gkey] += 1
-    subjects_failed_histogram = [{"failed_count": k, **v} for k, v in sorted(failed_hist.items(), key=lambda kv: (isinstance(kv[0], str), kv[0]))]
+    # Each student who wrote at least one subject: overall %, subjects not passed (failed or absent), passed all?
+    results = {}
+    for sid, ms in by_student.items():
+        written = [m for m in ms if not m.absent]
+        if not written: continue
+        maximum = sum(m.maximum_score for m in ms)
+        not_passed = sum(1 for m in ms if not mark_passed(m.score, m.maximum_score, m.absent, m.components))
+        total = sum(m.score for m in written)
+        results[sid] = {"percentage": round(total * 100 / maximum, 2) if maximum else 0.0, "not_passed": not_passed, "passed": not_passed == 0}
+    pct = lambda part, whole: round(part * 100 / whole, 1) if whole else None
 
-    # Section comparison: classes sharing a grade, e.g. 6A vs 6B
-    class_avg = {}
-    for cls in db.query(AcademicClass).all():
-        if cls.id not in assess_by_class: continue
-        percentages = [student_totals[s.id]["percentage"] for s in students if s.class_id == cls.id and s.id in student_totals]
-        if percentages: class_avg[cls.code] = {"grade": cls.grade, "average_percent": round(sum(percentages)/len(percentages), 2)}
+    # 1. Result by medium × boys / girls
+    groups = defaultdict(lambda: {"roll": 0, "appeared": 0, "passed": 0})
+    for s in students:
+        g = groups[(medium_of(s), gender_of(s))]
+        g["roll"] += 1
+        if s.id in results:
+            g["appeared"] += 1; g["passed"] += results[s.id]["passed"]
+    rank = lambda v, order: order.index(v) if v in order else len(order)
+    enrollment_summary = [{"medium": k[0], "gender": k[1], **v, "pass_percent": pct(v["passed"], v["appeared"])}
+                          for k, v in sorted(groups.items(), key=lambda kv: (rank(kv[0][0], ["Tamil", "English"]), rank(kv[0][1], ["Boys", "Girls"])))]
+    totals = {f: sum(v[f] for v in groups.values()) for f in ("roll", "appeared", "passed")}
+    enrollment_total = {**totals, "pass_percent": pct(totals["passed"], totals["appeared"])}
+
+    # 2. Subject-wise: written marks of these students only
+    by_subject = defaultdict(list)
+    for ms in by_student.values():
+        for m in ms:
+            if not m.absent: by_subject[m.subject].append((m.score, m.maximum_score, mark_passed(m.score, m.maximum_score, False, m.components)))
+    subject_stats = [{"subject": subj, "students": len(vals), "max": max(v[0] for v in vals), "min": min(v[0] for v in vals),
+                      "out_of": max(v[1] for v in vals), "average": round(sum(v[0] for v in vals) / len(vals), 1),
+                      "pass_percent": pct(sum(1 for v in vals if v[2]), len(vals))}
+                     for subj, vals in sorted(by_subject.items())]
+
+    # 3. Marks bands: each student's overall %
+    bins = [0] * 10
+    for r in results.values(): bins[min(int(r["percentage"] // 10), 9)] += 1
+    marks_distribution = [{"range": f"{i * 10}-{i * 10 + 10}", "count": bins[i]} for i in range(10)]
+
+    # 4. How many subjects each student did not pass (0, 1, 2, 3+), boys / girls
+    hist = {b: {"boys": 0, "girls": 0} for b in (0, 1, 2, "3+")}
+    for sid, r in results.items():
+        g = gender_of(student_map[sid])
+        if g == "Not set": continue
+        hist[r["not_passed"] if r["not_passed"] < 3 else "3+"]["boys" if g == "Boys" else "girls"] += 1
+    subjects_failed_histogram = [{"failed_count": b, **v} for b, v in hist.items()]
+
+    # 5. Sections of the same standard side by side (pass % first, average % beside it)
+    per_class = defaultdict(list)
+    for sid, r in results.items(): per_class[student_map[sid].class_id].append(r)
     by_grade = defaultdict(list)
-    for code, info in class_avg.items():
-        by_grade[info["grade"]].append({"class_code": code, "average_percent": info["average_percent"]})
+    for cls in db.query(AcademicClass).filter(AcademicClass.id.in_(per_class.keys())):
+        rs = per_class[cls.id]
+        by_grade[cls.grade].append({"class_code": cls.code, "pass_percent": pct(sum(r["passed"] for r in rs), len(rs)),
+                                    "average_percent": round(sum(r["percentage"] for r in rs) / len(rs), 1), "students": len(rs)})
     section_comparison = []
     for grade, sections in sorted(by_grade.items()):
         if len(sections) < 2: continue
-        higher = max(sections, key=lambda sec: sec["average_percent"])
-        section_comparison.append({"grade": grade, "sections": sorted(sections, key=lambda sec: sec["class_code"]), "higher": higher["class_code"]})
+        best = max(sections, key=lambda sec: (sec["pass_percent"] or 0, sec["average_percent"]))
+        section_comparison.append({"grade": grade, "sections": sorted(sections, key=lambda sec: sec["class_code"]), "higher": best["class_code"]})
 
-    # Top 3 rank holders school-wide, with full per-subject marks
-    ranked = sorted(student_totals.items(), key=lambda kv: kv[1]["percentage"], reverse=True)[:3]
-    top_rank_holders = [
-        {"student_id": sid, "name": student_map[sid].account.full_name, "registration_no": student_map[sid].registration_no,
-         "class_code": student_map[sid].school_class.code, "percentage": totals["percentage"],
-         "marks": [{"subject": m.subject, "score": m.score, "max": m.maximum_score} for m in by_student[sid]]}
-        for sid, totals in ranked
-    ]
+    # 6. School toppers: like class ranks, only students who passed every subject
+    ranked = sorted(((sid, r) for sid, r in results.items() if r["passed"]), key=lambda kv: kv[1]["percentage"], reverse=True)[:3]
+    top_rank_holders = [{"student_id": sid, "name": student_map[sid].account.full_name, "registration_no": student_map[sid].registration_no,
+                         "class_code": student_map[sid].school_class.code, "percentage": r["percentage"],
+                         "marks": [{"subject": m.subject, "score": m.score, "max": m.maximum_score} for m in by_student[sid]]}
+                        for sid, r in ranked]
 
-    return {"term": term, "academic_year": academic_year, "enrollment_summary": enrollment_summary,
-            "subject_stats": subject_stats, "marks_distribution": marks_distribution,
+    classes = sorted({student_map[sid].school_class.code for sid in results}, key=lambda c: (int("".join(ch for ch in c if ch.isdigit())[:2] or 0), c))
+    return {"term": term, "academic_year": academic_year, "classes": classes, "enrollment_summary": enrollment_summary,
+            "enrollment_total": enrollment_total, "subject_stats": subject_stats, "marks_distribution": marks_distribution,
             "subjects_failed_histogram": subjects_failed_histogram, "section_comparison": section_comparison,
             "top_rank_holders": top_rank_holders}

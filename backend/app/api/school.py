@@ -1655,8 +1655,32 @@ def list_complaints(db: Session = Depends(get_db), account: Account = Depends(cu
     out=[]
     for thread in query.order_by(ComplaintThread.updated_at.desc()).all():
         msgs=db.query(ComplaintMessage).filter_by(thread_id=thread.id).order_by(ComplaintMessage.created_at).all()
-        out.append({"id":thread.id,"student_id":thread.student_id,"student_name":db.get(Student,thread.student_id).account.full_name,"updated_at":thread.updated_at,"messages":[{"id":m.id,"sender_role":m.sender_role,"body":m.body,"created_at":m.created_at} for m in msgs]})
+        s=db.get(Student,thread.student_id)
+        # Class + register no let the HM see exactly who wrote (some students misuse the box)
+        out.append({"id":thread.id,"student_id":thread.student_id,"student_name":s.account.full_name,"class_code":s.school_class.code,"registration_no":s.registration_no,
+                    "updated_at":thread.updated_at,"messages":[{"id":m.id,"sender_role":m.sender_role,"body":m.body,"created_at":m.created_at} for m in msgs]})
     return out
+
+
+@router.delete("/complaints/{thread_id}", status_code=204, response_class=Response, summary="HM: delete a whole complaint chat")
+def delete_complaint_thread(thread_id: int, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    thread=db.get(ComplaintThread,thread_id)
+    if not thread: raise HTTPException(404,"Chat not found")
+    db.query(ComplaintMessage).filter_by(thread_id=thread.id).delete()
+    db.delete(thread); db.commit()  # the student's box is empty again; a new message starts a new chat
+    return Response(status_code=204)
+
+
+@router.delete("/complaints/messages/{message_id}", status_code=204, response_class=Response, summary="HM: delete one message from a complaint chat")
+def delete_complaint_message(message_id: int, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
+    msg=db.get(ComplaintMessage,message_id)
+    if not msg: raise HTTPException(404,"Message not found")
+    thread_id=msg.thread_id
+    db.delete(msg); db.flush()
+    if not db.query(ComplaintMessage).filter_by(thread_id=thread_id).count():
+        db.query(ComplaintThread).filter_by(id=thread_id).delete()  # last message gone: no empty chat left behind
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post("/complaints/messages", status_code=201)

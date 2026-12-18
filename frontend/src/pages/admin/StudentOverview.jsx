@@ -13,14 +13,12 @@ import StatCard from "../../components/portal/StatCard";
 import StudentProfilePanel from "../../components/portal/StudentProfilePanel";
 import StudentProgressView from "../../components/reports/StudentProgressView";
 import ReportCard from "../../components/reports/ReportCard";
-import { HBars } from "../../components/charts/Charts";
+import AttendanceByMonth from "../../components/reports/AttendanceByMonth";
 import { ContentSkeleton } from "../../components/ui/Skeleton";
 import { useApiResource } from "../../hooks/useApiResource";
 import { printElement } from "../../lib/printElement";
 import { formatDate } from "../../utils/formatDate";
 
-const monthLabel = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleString("en-IN", { month: "short", year: "numeric" });
-const PRESENT = [{ key: "pct", label: "Present %", color: "var(--viz-series-1)" }];
 
 function Field({ label, value }) {
   return (
@@ -160,23 +158,7 @@ export default function StudentOverview() {
           <Card className="p-8 text-center text-sm text-navy/50">No exam marks entered for this student yet.</Card>
         )}
 
-        <Card className="p-5">
-          <h3 className="font-heading font-bold text-navy text-sm">Attendance by month</h3>
-          <p className="text-xs text-navy/50 mt-0.5 mb-4">
-            {att.working ? `${att.present} of ${att.working} working days present this year` : "No monthly attendance recorded yet"}
-          </p>
-          {att.months.length > 0 && (
-            <HBars
-              series={PRESENT}
-              labelWidth="5.5rem"
-              rows={att.months.map((m) => ({
-                label: monthLabel(m.month),
-                sublabel: m.present != null ? `${m.present}/${m.working} days` : "not entered",
-                values: { pct: m.present != null && m.working ? Math.round((m.present * 1000) / m.working) / 10 : null },
-              }))}
-            />
-          )}
-        </Card>
+        <AttendanceByMonth att={att} />
 
         <div>
           <h3 className="font-heading font-bold text-navy text-sm mb-2">Report card</h3>

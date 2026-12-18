@@ -53,6 +53,7 @@ export const portalNav = {
     { to: "/student/profile", label: "My Profile", icon: "UserRound", attention: "profile" },
     { to: "/student/results", label: "Results / Marksheet", icon: "FileText" },
     { to: "/student/progress", label: "My Progress", icon: "TrendingUp" },
+    { to: "/student/attendance", label: "My Attendance", icon: "ClipboardCheck" },
     { to: "/student/timetable", label: "Timetable", icon: "CalendarRange" },
     { to: "/student/notices", label: "Notices", icon: "Bell", badge: "notices" },
     { to: "/student/homework", label: "My Homework", icon: "ClipboardList", badge: "homework" },

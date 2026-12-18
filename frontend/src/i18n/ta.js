@@ -219,6 +219,16 @@ const ta = {
   "Weakest subject first — put a little extra time where it counts most": "குறைவான பாடம் முதலில் — அதற்குக் கொஞ்சம் கூடுதல் நேரம் கொடுங்கள்",
   Target: "இலக்கு",
 
+  // ---- Attendance ----
+  "My Attendance": "என் வருகை",
+  "Working days, days present and days absent in each month of this school year.": "இந்தக் கல்வியாண்டின் ஒவ்வொரு மாதமும் வேலை நாட்கள், வந்த நாட்கள், வராத நாட்கள்.",
+  "Attendance by month": "மாத வாரியான வருகை",
+  "Working days": "வேலை நாட்கள்",
+  Working: "வேலை நாள்",
+  Present: "வந்தது",
+  "No monthly attendance recorded yet": "இன்னும் மாத வருகை பதிவு செய்யப்படவில்லை",
+  "Not entered yet": "இன்னும் பதிவு செய்யவில்லை",
+
   // ---- Timetable ----
   Day: "நாள்",
   Period: "பாடவேளை",

@@ -4,7 +4,6 @@ import EmptyState from "../../components/portal/EmptyState";
 import Card from "../../components/ui/Card";
 import { inputClass } from "../../components/portal/FormField";
 import ClassMarkReport from "../../components/reports/ClassMarkReport";
-import ClassScorecard from "../../components/reports/ClassScorecard";
 import HmClassReport from "../../components/reports/HmClassReport";
 import MyClassReport from "../../components/reports/MyClassReport";
 import ClassReportCards from "../../components/reports/ClassReportCards";
@@ -15,7 +14,7 @@ import { termsForGrade } from "../../constants/academic";
 
 const TABS = {
   "mark-report": "Class Mark Report",
-  scorecard: "Scorecard",
+  // (Scorecard removed: Class Analytics already shows the class average, pass rate and toppers)
   "hm-report": "HM Report",
   "my-report": "My Report",
   "report-cards": "Report Cards",
@@ -46,7 +45,7 @@ export default function Reports() {
     <div>
       <PortalPageHeader
         title="Reports"
-        description={classCode ? `Mark report and scorecard for Class ${classCode}.` : undefined}
+        description={classCode ? `Mark report, HM / My report and report cards for Class ${classCode}.` : undefined}
       />
 
       {classCode && (
@@ -77,7 +76,6 @@ export default function Reports() {
           </div>
 
           {tab === "mark-report" && <ClassMarkReport classCode={classCode} term={term} />}
-          {tab === "scorecard" && <ClassScorecard classCode={classCode} term={term} />}
           {tab === "hm-report" && <HmClassReport classCode={classCode} term={term} />}
           {tab === "my-report" && <MyClassReport classCode={classCode} term={term} />}
           {tab === "report-cards" && <ClassReportCards classCode={classCode} />}

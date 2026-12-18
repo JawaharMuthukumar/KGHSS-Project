@@ -420,24 +420,35 @@ def student_progress(db: Session, student: Student, published_only: bool = False
     return {"name": student.account.full_name, "class_code": cls.code, "academic_year": year, "exams": exams, "subjects": subjects, "overall": overall}
 
 
-@router.get("/student/{student_id}", summary="HM / class teacher: one student's full report — progress, rank, attendance by month")
-def student_overview(student_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+def student_attendance(db: Session, student: Student) -> dict:
+    """Month by month this academic year: working days, present, absent (blank month = not entered yet), and the year's totals."""
     from app.api.school import year_months
     from app.models.entities import AttendanceMonth, AttendanceRecord
-    from app.services.permissions import can_access_class
-    student = db.get(Student, student_id)
-    if not student: raise HTTPException(404, "Student not found")
     cls = student.school_class
-    if not can_access_class(db, account, cls, allow_subject=False): raise HTTPException(403, "Only the HM or the class teacher can see this report")
     first, last = year_months(cls.academic_year)
     months = (db.query(AttendanceMonth).filter(AttendanceMonth.class_id == cls.id, AttendanceMonth.month >= first, AttendanceMonth.month <= last)
               .order_by(AttendanceMonth.month).all())
     present = dict(db.query(AttendanceRecord.attendance_month_id, AttendanceRecord.present_days)
                    .filter(AttendanceRecord.student_id == student.id, AttendanceRecord.attendance_month_id.in_([m.id for m in months])).all()) if months else {}
-    rows = [{"month": m.month, "working": m.total_days, "present": present.get(m.id)} for m in months]
-    worked = sum(r["working"] for r in rows if r["present"] is not None); came = sum(r["present"] for r in rows if r["present"] is not None)
-    return {**student_progress(db, student), "student_id": student.id,
-            "attendance": {"months": rows, "working": worked, "present": came, "percent": round(came * 100 / worked, 1) if worked else None}}
+    rows = [{"month": m.month, "working": m.total_days, "present": present.get(m.id),
+             "absent": max(0, m.total_days - present[m.id]) if present.get(m.id) is not None else None} for m in months]
+    done = [r for r in rows if r["present"] is not None]
+    worked = sum(r["working"] for r in done); came = sum(r["present"] for r in done)
+    return {"months": rows, "working": worked, "present": came, "absent": max(0, worked - came), "percent": round(came * 100 / worked, 1) if worked else None}
+
+
+@router.get("/my-attendance", summary="A student's own attendance by month (parents see it from the student login)")
+def my_attendance(db: Session = Depends(get_db), account: Account = Depends(require_roles("student"))):
+    return student_attendance(db, student_profile(db, account))
+
+
+@router.get("/student/{student_id}", summary="HM / class teacher: one student's full report — progress, rank, attendance by month")
+def student_overview(student_id: int, db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
+    from app.services.permissions import can_access_class
+    student = db.get(Student, student_id)
+    if not student: raise HTTPException(404, "Student not found")
+    if not can_access_class(db, account, student.school_class, allow_subject=False): raise HTTPException(403, "Only the HM or the class teacher can see this report")
+    return {**student_progress(db, student), "student_id": student.id, "attendance": student_attendance(db, student)}
 
 
 # ---------------- HM: one teacher's subject results + timetable, and the school's allocation table ----------------

@@ -77,6 +77,7 @@ const MyNotices = lazy(() => import("./pages/student/MyNotices"));
 const MyCertificates = lazy(() => import("./pages/student/MyCertificates"));
 const MyLeave = lazy(() => import("./pages/student/MyLeave"));
 const MyProgress = lazy(() => import("./pages/student/MyProgress"));
+const MyAttendance = lazy(() => import("./pages/student/MyAttendance"));
 
 function GlobalInputGuards() {
   useMobileInputGuard();
@@ -175,6 +176,7 @@ export default function App() {
                   <Route path="homework" element={<MyHomework />} />
                   <Route path="leave" element={<MyLeave />} />
                   <Route path="progress" element={<MyProgress />} />
+                  <Route path="attendance" element={<MyAttendance />} />
                   <Route path="certificates" element={<MyCertificates />} />
                 </Route>
               </Route>

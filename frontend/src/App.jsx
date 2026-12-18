@@ -56,6 +56,7 @@ const CertificateRequests = lazy(() => import("./pages/teacher/CertificateReques
 const TeacherAttendanceReport = lazy(() => import("./pages/teacher/AttendanceReport"));
 const TeacherReports = lazy(() => import("./pages/teacher/Reports"));
 const ClassAnalytics = lazy(() => import("./pages/teacher/ClassAnalytics"));
+const MySubjectResults = lazy(() => import("./pages/teacher/MySubjectResults"));
 const TeacherNotesOfPresence = lazy(() => import("./pages/teacher/NotesOfPresence"));
 const AdminNotesOfPresence = lazy(() => import("./pages/admin/NotesOfPresence"));
 const TeacherHomework = lazy(() => import("./pages/teacher/Homework"));
@@ -160,6 +161,7 @@ export default function App() {
                   <Route path="certificates" element={<CertificateRequests />} />
                   <Route path="reports" element={<TeacherReports />} />
                   <Route path="analytics" element={<ClassAnalytics />} />
+                  <Route path="subject-results" element={<MySubjectResults />} />
                   <Route path="notes-of-lessons" element={<TeacherNotesOfPresence />} />
                   <Route path="homework" element={<TeacherHomework />} />
                   <Route path="promotion" element={<TeacherPromotion />} />

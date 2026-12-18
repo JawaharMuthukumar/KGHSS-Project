@@ -44,6 +44,7 @@ export const portalNav = {
     { to: "/teacher/certificates", label: "Certificate Requests", icon: "FileCheck2", badge: "certificates" },
     { to: "/teacher/reports", label: "Reports", icon: "FileText" },
     { to: "/teacher/analytics", label: "Class Analytics", icon: "BarChart3" },
+    { to: "/teacher/subject-results", label: "My Subject Results", icon: "TrendingUp" },
     { to: "/teacher/notes-of-lessons", label: "Notes of Lessons", icon: "BookOpen", badge: "notes" },
     { to: "/teacher/promotion", label: "Promotion", icon: "TrendingUp" },
   ],

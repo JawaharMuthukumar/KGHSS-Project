@@ -471,9 +471,20 @@ def _timetable(db: Session, teacher_ids: list[int]) -> dict[int, list[dict]]:
 
 @router.get("/teacher/{teacher_id}", summary="HM: one teacher's classes, subject results per exam (with failing students) and timetable")
 def teacher_overview(teacher_id: int, term: str | None = None, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
-    from app.models.entities import ClassTeacherAssignment
     teacher = db.get(Teacher, teacher_id)
     if not teacher: raise HTTPException(404, "Teacher not found")
+    return build_teacher_overview(db, teacher, term)
+
+
+@router.get("/my-subject-results", summary="Teacher: their own subjects' results in every class they teach (My Subject Results)")
+def my_subject_results(term: str | None = None, db: Session = Depends(get_db), account: Account = Depends(require_roles("teacher"))):
+    return build_teacher_overview(db, teacher_profile(db, account), term)
+
+
+def build_teacher_overview(db: Session, teacher: Teacher, term: str | None) -> dict:
+    """One teacher's subject results per class (picked exam, or each class's latest), pass % and average mark % exam to
+    exam, the students who failed, and their timetable. The HM's teacher page and the teacher's own page."""
+    from app.models.entities import ClassTeacherAssignment
     year = current_academic_year(db)
     slots = (db.query(AcademicClass, SubjectTeacherAssignment.subject)
              .join(SubjectTeacherAssignment, SubjectTeacherAssignment.class_id == AcademicClass.id)
@@ -524,8 +535,8 @@ def teacher_overview(teacher_id: int, term: str | None = None, db: Session = Dep
                          "failing": sorted(({"name": names.get(r["student_id"]), "score": None if m.absent else m.score,
                                              "max": m.maximum_score, "absent": m.absent} for r, m in s["failing"]),
                                            key=lambda x: (x["score"] is not None, x["score"] or 0))})
-        line["trend"] = [{"term": t, "pass_percent": _pct(trend[t][(c.code, subj)]["passed"], trend[t][(c.code, subj)]["written"])}
-                         for t in terms if trend[t][(c.code, subj)]["written"]]
+        line["trend"] = [{"term": t, "pass_percent": _pct(s["passed"], s["written"]), "average_percent": round(s["sum"] / s["written"], 1)}
+                         for t in terms for s in [trend[t][(c.code, subj)]] if s["written"]]
         out_slots.append(line)
     tt = _timetable(db, [teacher.id]).get(teacher.id, [])
     class_teacher_of = [code for (code,) in db.query(AcademicClass.code)

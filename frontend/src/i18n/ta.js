@@ -221,6 +221,7 @@ const ta = {
 
   // ---- Attendance ----
   "My Attendance": "என் வருகை",
+  "Attendance · {n} days absent": "வருகை · {n} நாள் வரவில்லை",
   "Working days, days present and days absent in each month of this school year.": "இந்தக் கல்வியாண்டின் ஒவ்வொரு மாதமும் வேலை நாட்கள், வந்த நாட்கள், வராத நாட்கள்.",
   "Attendance by month": "மாத வாரியான வருகை",
   "Working days": "வேலை நாட்கள்",

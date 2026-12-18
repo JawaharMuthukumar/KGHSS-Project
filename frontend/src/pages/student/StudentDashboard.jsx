@@ -71,6 +71,7 @@ export default function StudentDashboard() {
   const { t } = useT();
   const { user } = useAuth();
   const { data, loading, error } = useApiResource("/dashboards/student", { live: ["certificates", "notices"] });
+  const { data: attendance } = useApiResource("/reports/my-attendance");
   const [average, setAverage] = useState(null);
   const { unreadByTeacher } = useAlerts();
   // Only the last 7 days on the dashboard, so an old "submit tomorrow" notice doesn't look new (all are in View all)
@@ -97,8 +98,16 @@ export default function StudentDashboard() {
       {loading && <DashboardSkeleton />}
 
       {!loading && <>
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard label={t("My Average")} value={average != null ? `${average}%` : "—"} icon="TrendingUp" tone="gold" to="/student/results" />
+        {/* Days present / working days this year; the card opens My Attendance (month by month, absent days in orange) */}
+        <StatCard
+          label={attendance?.working ? t("Attendance · {n} days absent", { n: attendance.absent }) : t("My Attendance")}
+          value={attendance?.working ? `${attendance.present}/${attendance.working}` : "—"}
+          icon="ClipboardCheck"
+          tone={attendance?.percent != null && attendance.percent < 75 ? "danger" : "success"}
+          to="/student/attendance"
+        />
         <StatCard
           label={t("Certificate Requests")}
           value={loading ? undefined : (data?.certificate_requests || []).length}

@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -55,9 +55,17 @@ def get_class(db: Session, code: str) -> AcademicClass:
     return obj
 
 
+def name_order():
+    """A→Z by the student's name, register number breaking ties — the order of every class list, on screen, on paper and
+    in downloads (user's rule: a new admission's number is last, but they sit in their alphabetical place). A subquery,
+    not a join, so callers that join Account themselves still work; `.order_by(None)` drops it (group_by, renumbering)."""
+    name = select(func.upper(func.trim(Account.full_name))).where(Account.id == Student.account_id).scalar_subquery()
+    return (name, Student.registration_no)
+
+
 def class_students(db: Session, cls: AcademicClass):
-    """Current students of a class; TC / passed-out students keep their records but are left out."""
-    return db.query(Student).filter(Student.class_id == cls.id, Student.status == "active")
+    """Current students of a class, A→Z by name; TC / passed-out students keep their records but are left out."""
+    return db.query(Student).filter(Student.class_id == cls.id, Student.status == "active").order_by(*name_order())
 
 
 def class_number_base(cls: AcademicClass) -> int | None:
@@ -98,7 +106,8 @@ def renumber_class(db: Session, cls: AcademicClass) -> dict[Student, str]:
     (TC / passed out) holding one of those numbers get the old year appended, e.g. 7105 → 7105-2026."""
     base = class_number_base(cls)
     if base is None: return {}
-    students = class_students(db, cls).order_by(Student.registration_no).all()
+    # Numbers keep following the old numbers' order (not the A→Z list order)
+    students = class_students(db, cls).order_by(None).order_by(Student.registration_no).all()
     plan = {s: str(base + i) for i, s in enumerate(students, start=1)}
     if len(plan) > 99: raise HTTPException(409, f"Class {cls.code} has more than 99 students; register numbers stop at {base + 99}")
     wanted = set(plan.values())
@@ -154,7 +163,7 @@ def teacher_or_admin(account: Account, db: Session, cls: AcademicClass, subject:
 def list_classes(db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
     result = []
     for cls in db.query(AcademicClass).filter_by(is_active=True).order_by(AcademicClass.grade, AcademicClass.code):
-        by_gender = dict(class_students(db, cls).with_entities(func.lower(Student.gender), func.count(Student.id)).group_by(func.lower(Student.gender)).all())
+        by_gender = dict(class_students(db, cls).order_by(None).with_entities(func.lower(Student.gender), func.count(Student.id)).group_by(func.lower(Student.gender)).all())
         count = sum(by_gender.values())
         ct = db.query(ClassTeacherAssignment).filter_by(class_id=cls.id, academic_year=cls.academic_year).first()
         teacher = db.get(Teacher, ct.teacher_id) if ct else None
@@ -343,7 +352,8 @@ def list_students(request: Request, response: Response, class_code: str | None =
         cls = assigned_class(db, teacher_profile(db, account))
         if not cls: return []
         query = query.filter_by(class_id=cls.id)
-    students = query.order_by(Student.id).all()
+    # A→Z by name (one class), or class by class then A→Z (whole school)
+    students = (query.order_by(*name_order()) if class_code or account.role == "teacher" else query.order_by(Student.class_id, *name_order())).all()
     blocks = open_blocks_by_student(db, (s.id for s in students))
     return [{"id": s.id, "registration_no": s.registration_no, "admission_no": s.admission_no, "full_name": s.account.full_name, "class_code": s.school_class.code, "gender": s.gender, "guardian_phone": s.guardian_phone, "father_name": s.father_name, "parent_phone": s.father_phone or s.mother_phone or s.guardian_phone,
              "block": block_brief(blocks.get(s.id))} for s in students]
@@ -532,7 +542,7 @@ def class_mark_report(class_code: str, term: str, db: Session = Depends(get_db),
     order={sub:i for i,sub in enumerate(subjects_for_class(cls))}
     sort_key=lambda subject:(order.get(subject,len(order)),subject)
     rows=[]; seen=set()
-    for student in class_students(db, cls).order_by(Student.id).all():
+    for student in class_students(db, cls).all():
         marks=sorted(db.query(Mark).filter_by(student_id=student.id,assessment_id=assessment.id).all(),key=lambda m:sort_key(m.subject))
         seen.update(m.subject for m in marks)
         maximum=sum(m.maximum_score for m in marks); total=sum(m.score for m in marks)
@@ -562,7 +572,7 @@ def class_term_report(class_code: str, term: str, db: Session = Depends(get_db),
     # Every subject in one exam has the same maximum (taken from the mark scheme; currently 100 everywhere).
     subject_max = sum(limit for _, _, limit in subject_components(cls, subjects[0], term)) if subjects else 100
     pass_mark = round(subject_max * PASS / 100)
-    students = class_students(db, cls).order_by(Student.registration_no).all()
+    students = class_students(db, cls).all()
     assessment = db.query(Assessment).filter_by(class_id=cls.id, term=term, academic_year=cls.academic_year).first()
     marks = defaultdict(dict)
     if assessment:
@@ -693,7 +703,7 @@ def build_report_cards(db: Session, cls: AcademicClass, only_student_id: int | N
     """Per-student report cards (every exam of the year as a row), as printed on the school's progress card.
     Class-wide data is always loaded because each row shows the class's top total for that exam."""
     subjects = subjects_for_class(cls)
-    students = class_students(db, cls).order_by(Student.registration_no).all()
+    students = class_students(db, cls).all()
     assessments = {a.term: a for a in db.query(Assessment).filter_by(class_id=cls.id, academic_year=cls.academic_year).all()}
     marks = defaultdict(lambda: defaultdict(dict))  # term -> student_id -> subject -> Mark
     if assessments:
@@ -847,12 +857,16 @@ def get_attendance(class_code: str, month: str | None = None, db: Session = Depe
     q=db.query(AttendanceMonth).filter(AttendanceMonth.class_id==cls.id,AttendanceMonth.month>=first,AttendanceMonth.month<=last)
     if month: q=q.filter_by(month=month)
     items=[]
+    # Name + register no for each record, A→Z like every class list (students who have left come last)
+    roster={s.id:(i,s.account.full_name,s.registration_no) for i,s in enumerate(class_students(db,cls).all())}
     for rec in q.order_by(AttendanceMonth.month.desc()).all():
         records=db.query(AttendanceRecord).filter_by(attendance_month_id=rec.id).all()
         if account.role=="student":
             own=student_profile(db,account)
             records=[r for r in records if r.student_id==own.id]
-        items.append({"month":rec.month,"total_days":rec.total_days,"locked":rec.locked,"records":[{"student_id":r.student_id,"present_days":r.present_days,"absent_days":rec.total_days-r.present_days,"percentage":round(r.present_days*100/rec.total_days,2)} for r in records]})
+        records.sort(key=lambda r: roster.get(r.student_id,(len(roster),"",""))[0])
+        items.append({"month":rec.month,"total_days":rec.total_days,"locked":rec.locked,"records":[{"student_id":r.student_id,"name":roster.get(r.student_id,(0,None,None))[1],"registration_no":roster.get(r.student_id,(0,None,None))[2],
+                      "present_days":r.present_days,"absent_days":rec.total_days-r.present_days,"percentage":round(r.present_days*100/rec.total_days,2)} for r in records]})
     return items
 
 

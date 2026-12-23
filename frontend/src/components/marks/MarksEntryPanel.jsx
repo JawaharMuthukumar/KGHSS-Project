@@ -237,7 +237,7 @@ export default function MarksEntryPanel({ classCode, academicYear }) {
             </colgroup>
             <thead>
               <tr className="text-[11px] font-semibold uppercase tracking-wide text-navy/50 border-b border-navy/8">
-                <th rowSpan={2} className="px-3 py-2 text-left sticky left-0 z-10 bg-white">Student</th>
+                <th rowSpan={2} className="px-3 py-2 text-left sticky left-0 z-10 bg-white">S.No · Student</th>
                 <th rowSpan={2} className="px-1 py-2 text-center leading-tight border-l border-navy/8 bg-gold/[0.06]">
                   Present
                   <span className="block text-[10px] text-navy/40">{wd ? `/${wd}` : "days"}</span>
@@ -267,14 +267,16 @@ export default function MarksEntryPanel({ classCode, academicYear }) {
               </tr>
             </thead>
               <tbody>
-                {students.map((s) => {
+                {students.map((s, i) => {
                   const grandTotal = subjects.reduce((sum, { subject, components }) => {
                     const cell = cellOf(s.id, subject);
                     return cell.absent ? sum : sum + components.reduce((t, c) => t + (Number(cell.components[c.key]) || 0), 0);
                   }, 0);
                   return (
                   <tr key={s.id} className="border-b border-navy/6 last:border-0">
-                    <td className="px-3 py-2 font-medium text-navy truncate sticky left-0 z-10 bg-white max-w-[9rem]" title={s.full_name}>
+                    {/* S.No sits in the sticky name cell, so it stays in view while scrolling across the subjects */}
+                    <td className="px-3 py-2 font-medium text-navy truncate sticky left-0 z-10 bg-white max-w-[10rem]" title={s.full_name}>
+                      <span className="inline-block min-w-[1.6rem] text-navy/45 font-normal tabular-nums">{i + 1}.</span>
                       {s.full_name}
                     </td>
                     <td className="px-1 py-2 border-l border-navy/8 bg-gold/[0.06]">

@@ -114,7 +114,7 @@ def get_subject_marks(class_code: str, term: str, subject: str, db: Session = De
             .order_by(MarkSubmission.id.desc()).first())
     draft = (last.entries if last and last.status != "accepted" else {}) or {}
     students = []
-    for s in class_students(db, cls).order_by(Student.registration_no).all():
+    for s in class_students(db, cls).all():
         m, d = saved.get(s.id), draft.get(str(s.id))
         students.append({"student_id": s.id, "registration_no": s.registration_no, "name": s.account.full_name,
                          "saved": None if not m else {"absent": m.absent, "components": m.components or {}, "score": m.score},
@@ -164,7 +164,7 @@ def subject_marks_csv(class_code: str, data: SubjectMarksIn, db: Session = Depen
     w.append(["Academic Year", cls.academic_year]); w.append(["Teacher", account.full_name, account.username]); w.append([])
     w.append(["Reg No", "Name", *(f"{label} (/{mx})" for _, label, mx in scheme), "Total", "Absent"]); style_header(ws, 8)
     signed = []
-    for s in class_students(db, cls).order_by(Student.registration_no).all():
+    for s in class_students(db, cls).all():
         e = entries.get(s.id)
         if not e:
             w.append([s.registration_no, s.account.full_name, *([""] * len(scheme)), "", ""]); continue

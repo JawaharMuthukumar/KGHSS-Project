@@ -48,13 +48,18 @@ export default function SubjectTeacherAssignment() {
     return [...new Set(names)].filter((s) => !exam.has(s.toLowerCase()));
   }, [subjects, schoolSubjects, assignments]);
 
-  const renderRow = (subject) => {
+  // `no` = S.No, counted on through both groups (exam subjects, then other subjects & periods)
+  const renderRow = (subject, no) => {
     const main = teacherFor(subject);
     const shared = sharedFor(subject);
     const addable = sortedTeachers.filter((t) => String(t.id) !== String(main) && !shared.some((s) => s.teacher_id === t.id));
     return (
     <tr key={subject} className="border-b border-navy/6 last:border-0 align-top">
-      <td className="tc-primary px-4 py-3 font-medium text-navy">{subject}</td>
+      <td className="tc-hide px-4 py-3 text-navy/50 tabular-nums">{no}</td>
+      <td className="tc-primary px-4 py-3 font-medium text-navy">
+        <span className="md:hidden text-navy/45 font-normal">{no}. </span>
+        {subject}
+      </td>
       <td className="tc-full px-4 py-3">
         <select
           value={main}
@@ -206,21 +211,22 @@ export default function SubjectTeacherAssignment() {
           <table className="table-cards w-full text-sm">
             <thead>
               <tr className="text-left text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
+                <th className="px-4 py-3 w-14">S.No</th>
                 <th className="px-4 py-3">Subject</th>
                 <th className="px-4 py-3">Teacher</th>
                 <th className="px-4 py-3 w-10"></th>
               </tr>
             </thead>
             <tbody>
-              {subjects.map(renderRow)}
+              {subjects.map((s, i) => renderRow(s, i + 1))}
               {otherSubjects.length > 0 && (
                 <tr className="border-b border-navy/8">
-                  <td colSpan={3} className="px-4 pt-5 pb-2 text-xs font-semibold uppercase tracking-wide text-navy/45">
+                  <td colSpan={4} className="px-4 pt-5 pb-2 text-xs font-semibold uppercase tracking-wide text-navy/45">
                     Other subjects &amp; periods
                   </td>
                 </tr>
               )}
-              {otherSubjects.map(renderRow)}
+              {otherSubjects.map((s, i) => renderRow(s, subjects.length + i + 1))}
             </tbody>
           </table>
         </Card>

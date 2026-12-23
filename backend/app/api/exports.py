@@ -46,7 +46,7 @@ def export_students(class_code: str | None = None, db: Session = Depends(get_db)
     cls = own_class(db, account, class_code)
     rows = []
     for c in ([cls] if cls else ordered_classes(db)):
-        for s in class_students(db, c).order_by(Student.registration_no).all():
+        for s in class_students(db, c).all():
             rows.append([s.registration_no, s.admission_no, s.account.full_name, c.code, c.grade, c.section, c.group_name, s.gender,
                          s.date_of_birth, s.community, s.medium or c.medium, s.blood_group, s.father_name, s.mother_name,
                          s.father_phone, s.mother_phone, s.guardian_phone, s.emis_no, s.umis_no, s.address])
@@ -117,7 +117,7 @@ def export_attendance(class_code: str | None = None, db: Session = Depends(get_d
                for r in db.query(AttendanceRecord).filter(AttendanceRecord.attendance_month_id.in_([m.id for m in months] or [-1]))}
     label = lambda m: date(int(m.month[:4]), int(m.month[5:7]), 1).strftime("%b %Y")
     rows = []
-    for s in class_students(db, cls).order_by(Student.registration_no).all():
+    for s in class_students(db, cls).all():
         days = [present.get((m.id, s.id)) for m in months]
         got = sum(d for d in days if d is not None); total = sum(m.total_days for m, d in zip(months, days) if d is not None)
         rows.append([s.registration_no, s.account.full_name, cls.code,
@@ -153,7 +153,7 @@ def export_subject_marks(class_code: str, term: str, subject: str, db: Session =
     assessment = term_assessment(db, cls, term)
     marks = {m.student_id: m for m in db.query(Mark).filter_by(assessment_id=assessment.id, subject=subject)} if assessment else {}
     rows = []
-    for s in class_students(db, cls).order_by(Student.registration_no).all():
+    for s in class_students(db, cls).all():
         m = marks.get(s.id)
         comps = [(m.components or {}).get(k) for k, _, _ in scheme] if m and not m.absent else [None] * len(scheme)
         rows.append([s.registration_no, s.account.full_name, cls.code, cls.section, subject, *comps,

@@ -119,16 +119,21 @@ export default function AttendanceReportPanel({ classCode, canUnlock = false }) 
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
-                  <th className="px-4 py-3">Student ID</th>
+                  <th className="px-3 py-3 w-12">S.No</th>
+                  <th className="px-4 py-3">Student</th>
                   <th className="px-4 py-3 text-center">Present</th>
                   <th className="px-4 py-3 text-center">Absent</th>
                   <th className="px-4 py-3 text-center">%</th>
                 </tr>
               </thead>
               <tbody>
-                {(active?.records || []).map((r) => (
+                {(active?.records || []).map((r, i) => (
                   <tr key={r.student_id} className="border-b border-navy/6 last:border-0">
-                    <td className="px-4 py-2.5 text-navy/70">#{r.student_id}</td>
+                    <td className="px-3 py-2.5 text-navy/50 tabular-nums">{i + 1}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="font-medium text-navy">{r.name || `#${r.student_id}`}</span>
+                      {r.registration_no && <span className="block text-[11px] text-navy/40">{r.registration_no}</span>}
+                    </td>
                     <td className="px-4 py-2.5 text-center text-navy">{r.present_days}</td>
                     <td className="px-4 py-2.5 text-center text-navy/60">{r.absent_days}</td>
                     <td className="px-4 py-2.5 text-center font-semibold text-navy">{r.percentage}%</td>

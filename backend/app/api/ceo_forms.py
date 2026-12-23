@@ -390,7 +390,7 @@ def public_template(grade: int, db: Session = Depends(get_db), _: Account = Depe
     grey = PatternFill("solid", fgColor="D9D9D9")
     for cls in classes:
         mine = set(subjects_for_class(cls))
-        for s in class_students(db, cls).order_by(Student.registration_no).all():
+        for s in class_students(db, cls).all():
             ws.append([s.registration_no, s.account.full_name, cls.code])
             for i, c in enumerate(cols, start=4):
                 if c[1] not in mine: ws.cell(ws.max_row, i).fill = grey  # not this student's subject

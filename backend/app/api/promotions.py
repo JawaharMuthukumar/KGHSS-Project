@@ -109,7 +109,7 @@ def get_class_promotion(class_code: str, db: Session = Depends(get_db), account:
     default = default_target(cls, options)
     entries = {e.student_id: e for e in (plist.entries if plist else [])}
     students = []
-    for s in class_students(db, cls).order_by(Student.registration_no).all():
+    for s in class_students(db, cls).all():
         e = entries.get(s.id)
         if e:
             decision, target = e.decision, by_id.get(e.target_class_id)
@@ -239,7 +239,7 @@ def promote_all(db: Session, account: Account) -> dict:
     for cls in classes: renumber.update(renumber_class(db, cls))
     serial = int(next_ghss_registration_no(db, new_year)[-4:])
     for cls in sorted((c for c in classes if class_number_base(c) is None), key=lambda c: c.code):
-        for s in class_students(db, cls).order_by(Student.registration_no):
+        for s in class_students(db, cls).order_by(None).order_by(Student.registration_no):  # new GHSS numbers in old-number order
             if s.registration_no.isdigit():
                 renumber[s] = f"GHSS/{new_year[:4]}/{serial:04d}"; serial += 1
     renumber_students(db, renumber)

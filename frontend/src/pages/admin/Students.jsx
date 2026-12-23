@@ -155,6 +155,7 @@ export default function Students() {
             <table className="table-cards w-full text-sm">
               <thead>
                 <tr className="text-left text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
+                  <th className={`${th} w-14`}>S.No</th>
                   <th className={th}>Student</th>
                   <th className={th}>Register No</th>
                   <th className={th}>Class</th>
@@ -164,25 +165,30 @@ export default function Students() {
                 </tr>
               </thead>
               <tbody>
-                {loading && <tr><td colSpan={6} className="p-0"><TableSkeleton rows={6} columns={5} /></td></tr>}
+                {loading && <tr><td colSpan={7} className="p-0"><TableSkeleton rows={6} columns={6} /></td></tr>}
                 {!loading && filtered.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-navy/40">No students found.</td>
+                    <td colSpan={7} className="px-4 py-8 text-center text-navy/40">No students found.</td>
                   </tr>
                 )}
                 {!loading &&
-                  filtered.map((s) => (
+                  filtered.map((s, i) => (
                     <tr
                       key={s.id}
                       onClick={() => navigate(`/admin/students/${s.id}`)}
                       className="border-b border-navy/6 last:border-0 hover:bg-navy/[0.05] cursor-pointer"
                     >
+                      {/* S.No: hidden in the phone card view, where the number sits before the name instead */}
+                      <td className="tc-hide px-4 py-3 text-navy/50 tabular-nums">{i + 1}</td>
                       <td className="tc-primary px-4 py-3">
                         <div className="flex items-center gap-3">
                           <span className="flex items-center justify-center w-8 h-8 rounded-full bg-navy/8 text-navy text-xs font-bold shrink-0">
                             {s.full_name.slice(0, 1)}
                           </span>
-                          <span className="font-medium text-navy">{s.full_name}</span>
+                          <span className="font-medium text-navy">
+                            <span className="md:hidden text-navy/45 font-normal">{i + 1}. </span>
+                            {s.full_name}
+                          </span>
                         </div>
                       </td>
                       <td data-label="Register No" className="px-4 py-3 text-navy/70">{s.registration_no}</td>

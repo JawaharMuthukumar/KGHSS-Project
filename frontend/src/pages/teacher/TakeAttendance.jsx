@@ -174,6 +174,7 @@ export default function TakeAttendance() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
+                <th className="px-3 py-3 w-12">S.No</th>
                 <th className="px-4 py-3">Student</th>
                 <th className="px-4 py-3 text-center">Present Days</th>
                 <th className="px-4 py-3 text-center">Absent Days</th>
@@ -181,10 +182,11 @@ export default function TakeAttendance() {
               </tr>
             </thead>
             <tbody>
-              {students.map((s) => {
+              {students.map((s, i) => {
                 const p = Number(present[s.id]) || 0;
                 return (
                   <tr key={s.id} className="border-b border-navy/6 last:border-0">
+                    <td className="px-3 py-2.5 text-navy/50 tabular-nums">{i + 1}</td>
                     <td className="px-4 py-2.5 font-medium text-navy">{s.full_name}</td>
                     <td className="px-4 py-2.5 text-center">
                       <input

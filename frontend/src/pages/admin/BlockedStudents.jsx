@@ -93,6 +93,7 @@ export default function BlockedStudents() {
         <table className="table-cards w-full text-sm">
           <thead>
             <tr className="text-left text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
+              <th className="px-4 py-3 w-14">S.No</th>
               <th className="px-4 py-3">Student</th>
               <th className="px-4 py-3">Reason</th>
               <th className="px-4 py-3">Blocked by</th>
@@ -101,19 +102,21 @@ export default function BlockedStudents() {
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={5} className="p-0"><TableSkeleton rows={4} columns={5} /></td></tr>}
+            {loading && <tr><td colSpan={6} className="p-0"><TableSkeleton rows={4} columns={6} /></td></tr>}
             {!loading && !(blocks || []).length && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-navy/40">
+                <td colSpan={6} className="px-4 py-8 text-center text-navy/40">
                   {tab === "pending" ? "No blocks waiting for you." : tab === "kept" ? "No blocked students." : "Nothing yet."}
                 </td>
               </tr>
             )}
-            {(blocks || []).map((b) => {
+            {(blocks || []).map((b, i) => {
               const st = BLOCK_STATUS[b.status] || { label: b.status, tone: "" };
               return (
                 <tr key={b.id} className="border-b border-navy/6 last:border-0 align-top">
+                  <td className="tc-hide px-4 py-3 text-navy/50 tabular-nums">{i + 1}</td>
                   <td className="tc-primary px-4 py-3">
+                    <span className="md:hidden text-navy/45">{i + 1}. </span>
                     {b.student_id ? (
                       <Link to={`/admin/students/${b.student_id}`} className="font-medium text-navy hover:underline">{b.student_name}</Link>
                     ) : (

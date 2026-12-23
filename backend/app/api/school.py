@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -56,15 +56,17 @@ def get_class(db: Session, code: str) -> AcademicClass:
 
 
 def name_order():
-    """A→Z by the student's name, register number breaking ties — the order of every class list, on screen, on paper and
-    in downloads (user's rule: a new admission's number is last, but they sit in their alphabetical place). A subquery,
-    not a join, so callers that join Account themselves still work; `.order_by(None)` drops it (group_by, renumbering)."""
+    """Boys A→Z, then girls A→Z (register number breaking ties) — the order of every class list, on screen, on paper and
+    in downloads. User's rule: like the school's register (boys first, then girls), and a new admission keeps the last
+    number but sits in their alphabetical place within their group. A subquery, not a join, so callers that join Account
+    themselves still work; `.order_by(None)` drops it (group_by, renumbering)."""
+    gender = case((func.lower(Student.gender) == "male", 0), (func.lower(Student.gender) == "female", 1), else_=2)
     name = select(func.upper(func.trim(Account.full_name))).where(Account.id == Student.account_id).scalar_subquery()
-    return (name, Student.registration_no)
+    return (gender, name, Student.registration_no)
 
 
 def class_students(db: Session, cls: AcademicClass):
-    """Current students of a class, A→Z by name; TC / passed-out students keep their records but are left out."""
+    """Current students of a class, boys A→Z then girls A→Z; TC / passed-out students keep their records but are left out."""
     return db.query(Student).filter(Student.class_id == cls.id, Student.status == "active").order_by(*name_order())
 
 
@@ -352,7 +354,7 @@ def list_students(request: Request, response: Response, class_code: str | None =
         cls = assigned_class(db, teacher_profile(db, account))
         if not cls: return []
         query = query.filter_by(class_id=cls.id)
-    # A→Z by name (one class), or class by class then A→Z (whole school)
+    # Boys A→Z then girls A→Z (one class), or class by class in that order (whole school)
     students = (query.order_by(*name_order()) if class_code or account.role == "teacher" else query.order_by(Student.class_id, *name_order())).all()
     blocks = open_blocks_by_student(db, (s.id for s in students))
     return [{"id": s.id, "registration_no": s.registration_no, "admission_no": s.admission_no, "full_name": s.account.full_name, "class_code": s.school_class.code, "gender": s.gender, "guardian_phone": s.guardian_phone, "father_name": s.father_name, "parent_phone": s.father_phone or s.mother_phone or s.guardian_phone,
@@ -857,7 +859,7 @@ def get_attendance(class_code: str, month: str | None = None, db: Session = Depe
     q=db.query(AttendanceMonth).filter(AttendanceMonth.class_id==cls.id,AttendanceMonth.month>=first,AttendanceMonth.month<=last)
     if month: q=q.filter_by(month=month)
     items=[]
-    # Name + register no for each record, A→Z like every class list (students who have left come last)
+    # Name + register no for each record, in the class-list order (students who have left come last)
     roster={s.id:(i,s.account.full_name,s.registration_no) for i,s in enumerate(class_students(db,cls).all())}
     for rec in q.order_by(AttendanceMonth.month.desc()).all():
         records=db.query(AttendanceRecord).filter_by(attendance_month_id=rec.id).all()

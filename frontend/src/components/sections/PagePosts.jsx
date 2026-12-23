@@ -37,18 +37,25 @@ export default function PagePosts({ page, eyebrow = "Latest Updates", title = "F
                   <div className={`grid gap-4 ${post.body ? "mt-6" : ""} ${gridCols(post.images.length)}`}>
                     {post.images.map((img, i) => (
                       <figure key={img.id} className="flex flex-col">
+                        {/* Whole image, never cropped: posters and result tables must stay readable. One image shows at its
+                            own shape; several share a grid of equal boxes with the image fitted inside. Tap = full size. */}
                         <button
                           type="button"
                           onClick={() => openViewer(post, i)}
-                          className="block overflow-hidden rounded-2xl bg-sky/60 aspect-[4/5] focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                          className={`group relative block overflow-hidden rounded-2xl bg-sky/40 border border-navy/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                            post.images.length === 1 ? "w-fit max-w-full" : "aspect-[4/5]"
+                          }`}
                           aria-label={img.caption ? `View ${img.caption}` : "View image"}
                         >
                           <img
                             src={resolveMediaUrl(img.media_url)}
                             alt={img.caption || post.title}
                             loading="lazy"
-                            className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                            className={post.images.length === 1 ? "block w-auto max-w-full h-auto max-h-[85vh] object-contain" : "w-full h-full object-contain"}
                           />
+                          <span className="absolute bottom-2 right-2 rounded-full bg-navy-dark/70 text-white text-[11px] font-semibold px-2.5 py-1 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+                            Tap to enlarge
+                          </span>
                         </button>
                         {img.caption && (
                           <figcaption className="mt-2.5 text-center text-sm font-semibold text-navy whitespace-pre-line">{img.caption}</figcaption>
@@ -73,7 +80,8 @@ export default function PagePosts({ page, eyebrow = "Latest Updates", title = "F
 }
 
 function gridCols(count) {
-  if (count === 1) return "grid-cols-1 max-w-sm";
-  if (count === 2) return "grid-cols-2 max-w-2xl";
+  // One image (a poster / result sheet) gets room to be read; several share a grid
+  if (count === 1) return "grid-cols-1";
+  if (count === 2) return "grid-cols-1 sm:grid-cols-2 max-w-4xl";
   return "grid-cols-2 sm:grid-cols-3";
 }

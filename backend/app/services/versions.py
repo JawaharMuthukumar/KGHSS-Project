@@ -12,6 +12,7 @@ back write never raises them, and no endpoint has to remember to do it. Every ca
 2 minutes, so even a write made outside the ORM shows up within that time.
 """
 import hashlib
+import time
 from datetime import datetime
 
 from fastapi import Request, Response
@@ -86,10 +87,16 @@ def read_versions(db: Session) -> dict[str, int]:
     return dict(db.execute(text("SELECT topic, version FROM data_versions")).all())
 
 
+# Changes on every server start (each deploy restarts it): a list whose data is unchanged but whose code changed — e.g. a
+# new sort order — must not be answered 304 from the browser's old copy. Costs one full fetch per list after a restart.
+BOOT_ID = str(int(time.time()))
+
+
 def etag_for(db: Session, account, topics, extra: str = "") -> str:
-    """ETag of a list page for this user: changes when any of its topics changes (and with `extra`, e.g. today's date)."""
+    """ETag of a list page for this user: changes when any of its topics changes (and with `extra`, e.g. today's date),
+    and after every deploy (BOOT_ID)."""
     versions = read_versions(db)
-    key = f"{account.id}|{account.role}|{extra}|" + "|".join(f"{t}:{versions.get(t, 0)}" for t in topics)
+    key = f"{BOOT_ID}|{account.id}|{account.role}|{extra}|" + "|".join(f"{t}:{versions.get(t, 0)}" for t in topics)
     return f'"{hashlib.sha1(key.encode()).hexdigest()}"'
 
 

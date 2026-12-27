@@ -164,7 +164,7 @@ def teacher_or_admin(account: Account, db: Session, cls: AcademicClass, subject:
 @router.get("/classes", summary="List classes and student counts")
 def list_classes(db: Session = Depends(get_db), account: Account = Depends(require_roles("admin", "teacher"))):
     result = []
-    for cls in db.query(AcademicClass).filter_by(is_active=True).order_by(AcademicClass.grade, AcademicClass.code):
+    for cls in db.query(AcademicClass).filter_by(is_active=True).order_by(AcademicClass.grade, func.length(AcademicClass.code), AcademicClass.code):
         by_gender = dict(class_students(db, cls).order_by(None).with_entities(func.lower(Student.gender), func.count(Student.id)).group_by(func.lower(Student.gender)).all())
         count = sum(by_gender.values())
         ct = db.query(ClassTeacherAssignment).filter_by(class_id=cls.id, academic_year=cls.academic_year).first()
@@ -820,7 +820,8 @@ def student_report_card(student_id: int, db: Session = Depends(get_db), account:
 
 @router.get("/reports/results")
 def results_report(term: str = Query(...), academic_year: str | None = None, db: Session = Depends(get_db), _: Account = Depends(require_roles("admin"))):
-    q = db.query(AcademicClass)
+    # Shorter codes first within a grade: 11A, 11B, then 11A1, 11B1
+    q = db.query(AcademicClass).order_by(AcademicClass.grade, func.length(AcademicClass.code), AcademicClass.code)
     output=[]
     for cls in q.all():
         assess = db.query(Assessment).filter_by(class_id=cls.id, term=term, academic_year=academic_year or cls.academic_year)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Card from "../ui/Card";
 import Icon from "../ui/Icon";
@@ -19,9 +19,14 @@ const BAND_COLORS = { "Below 35": "var(--viz-band-1)", "35–59": "var(--viz-ban
 
 const CLASS_GRID = "md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_repeat(5,minmax(0,1fr))]";
 
-/** One class of a teacher: its figures; clicking lists the students who failed. */
-function TeacherClassRow({ line: c, term, studentHref }) {
-  const [open, setOpen] = useState(false);
+/** One class of a teacher: its figures; clicking lists the students who failed (the parent keeps one class open at a time). */
+function TeacherClassRow({ line: c, term, studentHref, open, onToggle }) {
+  const row = useRef(null);
+  const toggle = () => {
+    onToggle();
+    // The class that was open above closes and pulls the page up, so bring this row back to the top
+    if (!open) requestAnimationFrame(() => row.current?.scrollIntoView({ block: "start" }));
+  };
   const canOpen = Boolean(studentHref) && c.failed > 0;
   const figure = (label, value, tone = "text-navy/70") => (
     <span className={`md:text-right tabular-nums ${tone}`}>
@@ -30,12 +35,12 @@ function TeacherClassRow({ line: c, term, studentHref }) {
     </span>
   );
   return (
-    <div className="border-b border-navy/6 last:border-0">
+    <div ref={row} className="scroll-mt-28 border-b border-navy/6 last:border-0">
       <button
         type="button"
         disabled={!canOpen}
         aria-expanded={canOpen ? open : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         className={`w-full grid grid-cols-2 ${CLASS_GRID} gap-x-3 gap-y-1 px-3 py-2 text-sm text-left rounded-lg ${canOpen ? "hover:bg-navy/[0.04]" : ""} ${open ? "bg-navy/[0.04]" : ""}`}
       >
         <span className="flex items-center gap-1.5 font-medium text-navy">
@@ -71,6 +76,7 @@ function Panel({ title, subtitle, children, className = "" }) {
  * `studentHref(id)` (HM): a student's row opens that student's full page.
  */
 export default function AnalyticsReport({ term, classCode, onSelectClass, onPickTerm, studentHref }) {
+  const [openClass, setOpenClass] = useState(null); // the one class open under "Subject teachers"
   const { data, loading, error } = useApiResource("/reports/analytics", {
     query: { term, class_code: classCode || undefined },
     deps: [term, classCode],
@@ -319,9 +325,19 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
                     <span className="text-right">Pass %</span>
                     <span className="text-right">Average</span>
                   </div>
-                  {t.classes.map((c) => (
-                    <TeacherClassRow key={`${c.class_code}-${c.subject}`} line={c} term={term} studentHref={studentHref} />
-                  ))}
+                  {t.classes.map((c) => {
+                    const key = `${c.class_code}-${c.subject}`; // one teacher per class + subject, so unique in the whole list
+                    return (
+                      <TeacherClassRow
+                        key={key}
+                        line={c}
+                        term={term}
+                        studentHref={studentHref}
+                        open={openClass === key}
+                        onToggle={() => setOpenClass(openClass === key ? null : key)}
+                      />
+                    );
+                  })}
                 </div>
               </details>
             ))}

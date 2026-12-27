@@ -51,9 +51,9 @@ export default function SubjectFailures({ term, classCode, subject, studentHref 
 function StudentCard({ student: s, subject, href }) {
   const change = s.previous ? s.percent - s.previous.percent : 0;
   return (
-    <Link to={href} className="group block h-full rounded-xl border border-navy/8 bg-white p-3 hover:border-gold">
+    <Link to={href} className="group/card block h-full rounded-xl border border-navy/8 bg-white p-3 hover:border-gold">
       <span className="flex items-start justify-between gap-2">
-        <span className="text-sm font-semibold text-navy group-hover:underline underline-offset-2 min-w-0 break-words">{s.name}</span>
+        <span className="text-sm font-semibold text-navy group-hover/card:underline underline-offset-2 min-w-0 break-words">{s.name}</span>
         <Icon name="ChevronRight" size={15} className="text-navy/30 shrink-0 mt-0.5" />
       </span>
       <span className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-navy/60 mt-1">

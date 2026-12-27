@@ -106,7 +106,7 @@ export default function ConsolidatedReport({ term, studentHref }) {
 
         <Section
           title="2. Toppers and lowest marks"
-          note="One set for 6th to 10th, then one for each 11th and 12th group (Tamil and English medium together). Topper = highest overall % among students who passed every subject. Lowest = lowest overall % among students who wrote every subject. Click a student to open their page."
+          note="One set for each standard from 6th to 10th, then one for each 11th and 12th group (Tamil and English medium together). Topper = highest overall % among students who passed every subject. Lowest = lowest overall % among students who wrote every subject. Click a student to open their page."
         >
           <div className="flex flex-col gap-4">
             {(data.topper_groups || []).map((g) => (

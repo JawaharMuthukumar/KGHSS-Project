@@ -2164,15 +2164,15 @@ def consolidated_report(term: str = Query(...), academic_year: str | None = None
         best = max(sections, key=lambda sec: (sec["pass_percent"] or 0, sec["average_percent"]))
         section_comparison.append({"grade": grade, "sections": sorted(sections, key=lambda sec: sec["class_code"]), "higher": best["class_code"]})
 
-    # 6. Topper and lowest of each set: 6–10 together, then each 11th / 12th group with its Tamil and English sections
+    # 6. Topper and lowest of each set: each standard from 6th to 10th, then each 11th / 12th group with its Tamil and English sections
     # (11A + 11A1, 11B + 11B1 …). Topper: like class ranks, only students who passed every subject. Lowest: the lowest
     # overall % among students who wrote every subject, so an absentee isn't shown as the lowest scorer.
     class_of = {c.id: c for c in db.query(AcademicClass).filter(AcademicClass.id.in_(class_ids))}
     class_order = lambda c: (c.grade, len(c.code), c.code)
-    sets = defaultdict(list)  # (grade, group letter) -> student ids; (0, "") = 6th to 10th
+    sets = defaultdict(list)  # (grade, group letter) -> student ids; no letter for 6th to 10th
     for sid in results:
         c = class_of[student_map[sid].class_id]
-        sets[(c.grade, c.section.rstrip("0123456789")) if c.grade >= 11 else (0, "")].append(sid)
+        sets[(c.grade, c.section.rstrip("0123456789")) if c.grade >= 11 else (c.grade, "")].append(sid)
     picked = []  # (classes, topper ids, lowest ids)
     for _, sids in sorted(sets.items()):
         in_set = sorted({class_of[student_map[sid].class_id] for sid in sids}, key=class_order)
@@ -2218,7 +2218,7 @@ def consolidated_report(term: str = Query(...), academic_year: str | None = None
                         "class_code": class_of[student_map[sid].class_id].code, "percentage": results[sid]["percentage"], "not_passed": results[sid]["not_passed"],
                         "marks": [{"subject": m.subject, "score": m.score, "max": m.maximum_score, "absent": m.absent} for m in by_student[sid]]}
     side = lambda sids: {"students": [card(sid) for sid in sids[:TIES]], "count": len(sids)}
-    topper_groups = [{"label": " & ".join(c.code for c in in_set) if in_set[0].grade >= 11 else "6th to 10th standard",
+    topper_groups = [{"label": ("" if in_set[0].grade >= 11 else f"{in_set[0].grade}th standard · ") + " & ".join(c.code for c in in_set),
                       "group_name": in_set[0].group_name if in_set[0].grade >= 11 else None, "topper": side(top), "lowest": side(low)}
                      for in_set, top, low in picked]
 

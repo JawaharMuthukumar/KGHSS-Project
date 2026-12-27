@@ -28,9 +28,15 @@ export default function ResultsReports() {
   const [params, setParams] = useSearchParams();
   const [classCode, setClassCode] = useState(ALL);
   // `?tab=analytics&term=…` lets the dashboard's Report Analytics card open straight on the right view.
-  const [term, setTerm] = useState(params.get("term") || termsForGrade(null)[0]);
+  const [term, setTermState] = useState(params.get("term") || termsForGrade(null)[0]);
   const tab = tabs.some((t) => t.id === params.get("tab")) ? params.get("tab") : "mark-report";
-  const setTab = (id) => setParams({ tab: id }, { replace: true });
+  const setTab = (id) => setParams({ tab: id, term }, { replace: true });
+  // The exam stays in the URL, so coming back from a student's page shows the same exam
+  const setTerm = (t) => {
+    setTermState(t);
+    setParams({ tab, term: t }, { replace: true });
+  };
+  const studentHref = (id) => `/admin/students/${id}`;
   // With "All Classes" (school-wide / consolidated views) every exam name from both grade bands is offered.
   const terms = termsForGrade((classes || []).find((c) => c.code === classCode)?.grade);
 
@@ -126,7 +132,7 @@ export default function ResultsReports() {
       {tab === "report-cards" && !showAll && <ClassReportCards classCode={classCode} />}
       {tab === "analytics" && <AnalyticsReport
           term={term}
-          studentHref={(id) => `/admin/students/${id}`}
+          studentHref={studentHref}
           classCode={showAll ? "" : classCode}
           onPickTerm={setTerm}
           onSelectClass={(code) => {
@@ -134,7 +140,7 @@ export default function ResultsReports() {
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />}
-      {tab === "consolidated" && <ConsolidatedReport term={term} />}
+      {tab === "consolidated" && <ConsolidatedReport key={term} term={term} studentHref={studentHref} />}
     </div>
   );
 }

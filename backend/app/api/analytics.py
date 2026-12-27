@@ -97,6 +97,11 @@ def _subjects(rows: list[dict]) -> list[dict]:
     return sorted(out, key=lambda x: (order.index(x["subject"]) if x["subject"] in order else len(order), x["subject"]))
 
 
+def _failed_only(row: dict, subject: str) -> bool:
+    """Failed this subject and passed every other one. With no other subject's mark entered yet we can't tell, so no."""
+    return row["failed_subjects"] == [subject] and not row["absent_subjects"] and len(row["marks"]) > 1
+
+
 def _subject_teacher_lines(db: Session, classes: list[AcademicClass], rows: list[dict], year: str) -> list[dict]:
     """Per class + subject: its subject teacher and how that subject went (written, failed, absent, pass %, average %)."""
     code_of = {c.id: c.code for c in classes}
@@ -104,19 +109,20 @@ def _subject_teacher_lines(db: Session, classes: list[AcademicClass], rows: list
                 .filter(SubjectTeacherAssignment.class_id.in_(code_of.keys()), SubjectTeacherAssignment.academic_year == year).all()}
     ids = {t for t in assigned.values() if t}
     names = dict(db.query(Teacher.id, Account.full_name).join(Account, Account.id == Teacher.account_id).filter(Teacher.id.in_(ids)).all()) if ids else {}
-    stats = defaultdict(lambda: {"written": 0, "failed": 0, "absent": 0, "sum": 0.0})
+    stats = defaultdict(lambda: {"written": 0, "failed": 0, "absent": 0, "only": 0, "sum": 0.0})
     for r in rows:
         for m in r["marks"]:
             s = stats[(r["class_code"], m.subject)]
             if m.absent: s["absent"] += 1; continue
             pct = m.score * 100 / m.maximum_score if m.maximum_score else 0
             s["written"] += 1; s["sum"] += pct
-            if not mark_passed(m.score, m.maximum_score, False, m.components): s["failed"] += 1
+            if not mark_passed(m.score, m.maximum_score, False, m.components):
+                s["failed"] += 1; s["only"] += _failed_only(r, m.subject)
     lines = []
     for (code, subject), s in stats.items():
         tid = assigned.get((code, subject))
         lines.append({"class_code": code, "subject": subject, "teacher_id": tid, "teacher_name": names.get(tid),
-                      "written": s["written"], "failed": s["failed"], "absent": s["absent"],
+                      "written": s["written"], "failed": s["failed"], "only_this": s["only"], "absent": s["absent"],
                       "pass_percent": _pct(s["written"] - s["failed"], s["written"]),
                       "average_percent": round(s["sum"] / s["written"], 1) if s["written"] else None, "_sum": s["sum"]})
     return lines
@@ -130,7 +136,7 @@ def _by_teacher(lines: list[dict]) -> list[dict]:
     for key, ls in groups.items():
         written = sum(l["written"] for l in ls); failed = sum(l["failed"] for l in ls)
         out.append({"teacher_id": ls[0]["teacher_id"], "teacher_name": ls[0]["teacher_name"],
-                    "subjects": sorted({l["subject"] for l in ls}), "written": written, "failed": failed, "absent": sum(l["absent"] for l in ls),
+                    "subjects": sorted({l["subject"] for l in ls}), "written": written, "failed": failed, "only_this": sum(l["only_this"] for l in ls), "absent": sum(l["absent"] for l in ls),
                     "pass_percent": _pct(written - failed, written), "average_percent": round(sum(l["_sum"] for l in ls) / written, 1) if written else None,
                     "classes": sorted(({k: v for k, v in l.items() if k != "_sum"} for l in ls), key=lambda l: l["class_code"])})
     return sorted(out, key=lambda t: (-t["failed"], t["pass_percent"] if t["pass_percent"] is not None else 101))
@@ -249,6 +255,41 @@ def results_analytics(term: str = Query(...), class_code: str | None = None, db:
             "subject_struggle": [{"subject": subj, "written": written.get(subj, 0), "failed": len(v["failed"]), "absent": len(v["absent"]),
                                   "students": [{**who(r), "status": "failed"} for r in v["failed"]] + [{**who(r), "status": "absent"} for r in v["absent"]]}
                                  for subj, v in struggle]}
+
+
+@router.get("/subject-failures", summary="HM: who failed one subject in a class, and how they did in their other subjects")
+def subject_failures(term: str = Query(...), class_code: str = Query(...), subject: str = Query(...), db: Session = Depends(get_db),
+                     _: Account = Depends(require_roles("admin"))):
+    """The students behind a teacher's "Failed" figure. `not_passed` counts every subject failed or absent, this one
+    included: 1 = passed everything else, so this subject alone needs attention; 3+ = struggling all round.
+    Each student also has their mark in this subject in the last earlier exam that has it."""
+    cls = get_class(db, class_code)
+    year_rows = _year_rows(db, [cls], cls.academic_year)
+    order = terms_for_grade(cls.grade)
+    before = {}  # student -> their latest earlier mark in this subject
+    for t in order[:order.index(term)] if term in order else []:
+        for r in year_rows.get(t, []):
+            for m in r["marks"]:
+                if m.subject == subject and not m.absent:
+                    before[r["student_id"]] = {"term": t, "score": m.score, "max": m.maximum_score, "percent": _pct(m.score, m.maximum_score)}
+    failed = [r for r in year_rows.get(term, []) if subject in r["failed_subjects"]]
+    names = dict(db.query(Student.id, Account.full_name).join(Account, Account.id == Student.account_id)
+                 .filter(Student.id.in_([r["student_id"] for r in failed])).all()) if failed else {}
+    subject_order = {s: i for i, s in enumerate(subjects_for_class(cls))}
+    students = []
+    for r in failed:
+        mine = next(m for m in r["marks"] if m.subject == subject)
+        others = sorted((m for m in r["marks"] if m.subject != subject), key=lambda m: subject_order.get(m.subject, len(subject_order)))
+        written = [m for m in others if not m.absent]
+        students.append({"student_id": r["student_id"], "name": names.get(r["student_id"]), "score": mine.score, "max": mine.maximum_score,
+                         "percent": _pct(mine.score, mine.maximum_score), "previous": before.get(r["student_id"]),
+                         "not_passed": len(r["failed_subjects"]) + len(r["absent_subjects"]), "only_this": _failed_only(r, subject),
+                         "others_average": _pct(sum(m.score for m in written), sum(m.maximum_score for m in written)),
+                         "others": [{"subject": m.subject, "score": m.score, "max": m.maximum_score, "absent": m.absent,
+                                     "passed": mark_passed(m.score, m.maximum_score, m.absent, m.components)} for m in others]})
+    # Best in their other subjects first: the widest gap is the clearest question to ask the subject teacher
+    students.sort(key=lambda s: (-(s["others_average"] if s["others_average"] is not None else -1), s["name"] or ""))
+    return {"term": term, "class_code": cls.code, "subject": subject, "students": students}
 
 
 @router.get("/analytics/latest", summary="The latest exam with marks this year and its school-wide pass % (HM dashboard card)")

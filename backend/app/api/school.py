@@ -2086,7 +2086,7 @@ def consolidated_report(term: str = Query(...), academic_year: str | None = None
     students still in those classes are counted."""
     academic_year = academic_year or current_academic_year(db)  # the same exam name from an earlier year isn't mixed in
     empty = {"term": term, "academic_year": academic_year, "classes": [], "enrollment_summary": [], "enrollment_total": None,
-             "subject_stats": [], "marks_distribution": [], "subjects_failed_histogram": [], "section_comparison": [], "top_rank_holders": []}
+             "subject_stats": [], "marks_distribution": [], "subjects_failed_histogram": [], "section_comparison": [], "topper_groups": []}
     assessments = db.query(Assessment).filter_by(term=term, academic_year=academic_year).all()
     if not assessments: return empty
     class_ids = {a.class_id for a in assessments}
@@ -2164,15 +2164,66 @@ def consolidated_report(term: str = Query(...), academic_year: str | None = None
         best = max(sections, key=lambda sec: (sec["pass_percent"] or 0, sec["average_percent"]))
         section_comparison.append({"grade": grade, "sections": sorted(sections, key=lambda sec: sec["class_code"]), "higher": best["class_code"]})
 
-    # 6. School toppers: like class ranks, only students who passed every subject
-    ranked = sorted(((sid, r) for sid, r in results.items() if r["passed"]), key=lambda kv: kv[1]["percentage"], reverse=True)[:3]
-    top_rank_holders = [{"student_id": sid, "name": student_map[sid].account.full_name, "registration_no": student_map[sid].registration_no,
-                         "class_code": student_map[sid].school_class.code, "percentage": r["percentage"],
-                         "marks": [{"subject": m.subject, "score": m.score, "max": m.maximum_score} for m in by_student[sid]]}
-                        for sid, r in ranked]
+    # 6. Topper and lowest of each set: 6–10 together, then each 11th / 12th group with its Tamil and English sections
+    # (11A + 11A1, 11B + 11B1 …). Topper: like class ranks, only students who passed every subject. Lowest: the lowest
+    # overall % among students who wrote every subject, so an absentee isn't shown as the lowest scorer.
+    class_of = {c.id: c for c in db.query(AcademicClass).filter(AcademicClass.id.in_(class_ids))}
+    class_order = lambda c: (c.grade, len(c.code), c.code)
+    sets = defaultdict(list)  # (grade, group letter) -> student ids; (0, "") = 6th to 10th
+    for sid in results:
+        c = class_of[student_map[sid].class_id]
+        sets[(c.grade, c.section.rstrip("0123456789")) if c.grade >= 11 else (0, "")].append(sid)
+    picked = []  # (classes, topper ids, lowest ids)
+    for _, sids in sorted(sets.items()):
+        in_set = sorted({class_of[student_map[sid].class_id] for sid in sids}, key=class_order)
+        def at(best, pool):
+            if not pool: return []
+            mark = best(results[sid]["percentage"] for sid in pool)
+            return sorted(sid for sid in pool if results[sid]["percentage"] == mark)
+        complete = [sid for sid in sids if not any(m.absent for m in by_student[sid])]
+        picked.append((in_set, at(max, [sid for sid in sids if results[sid]["passed"]]), at(min, complete)))
+
+    # 7. Each subject class by class: who has the highest and the lowest mark, average, pass %, failed, absent, teacher
+    by_class_subject = defaultdict(list)
+    for sid, ms in by_student.items():
+        for m in ms: by_class_subject[(m.subject, student_map[sid].class_id)].append(m)
+    teacher_of = {(a.subject, a.class_id): a.teacher_id for a in db.query(SubjectTeacherAssignment).filter(
+        SubjectTeacherAssignment.class_id.in_(class_ids), SubjectTeacherAssignment.academic_year == academic_year)}
+    subject_classes = defaultdict(list)
+    for (subj, cid), ms in sorted(by_class_subject.items(), key=lambda kv: class_order(class_of[kv[0][1]])):
+        wrote = [m for m in ms if not m.absent]
+        if not wrote: continue
+        high, low = max(m.score for m in wrote), min(m.score for m in wrote)
+        passed = sum(1 for m in wrote if mark_passed(m.score, m.maximum_score, False, m.components))
+        subject_classes[subj].append({"class_code": class_of[cid].code, "teacher_id": teacher_of.get((subj, cid)), "written": len(wrote),
+            "absent": len(ms) - len(wrote), "failed": len(wrote) - passed, "pass_percent": pct(passed, len(wrote)),
+            "average": round(sum(m.score for m in wrote) / len(wrote), 1), "out_of": max(m.maximum_score for m in wrote),
+            "highest": high, "lowest": low, "highest_ids": sorted(m.student_id for m in wrote if m.score == high),
+            "lowest_ids": sorted(m.student_id for m in wrote if m.score == low)})
+
+    # Names in one query each. A tie lists the first few students and how many share the mark.
+    TIES = 3
+    shown = {sid for _, top, low in picked for sid in top[:TIES] + low[:TIES]}
+    shown |= {sid for rows in subject_classes.values() for r in rows for sid in r["highest_ids"][:TIES] + r["lowest_ids"][:TIES]}
+    names = dict(db.query(Student.id, Account.full_name).join(Account, Account.id == Student.account_id).filter(Student.id.in_(shown or {-1})).all())
+    teacher_names = dict(db.query(Teacher.id, Account.full_name).join(Account, Account.id == Teacher.account_id)
+                         .filter(Teacher.id.in_({t for t in teacher_of.values() if t} or {-1})).all())
+    brief = lambda sids: {"students": [{"student_id": sid, "name": names.get(sid)} for sid in sids[:TIES]], "count": len(sids)}
+    for stat in subject_stats:
+        stat["classes"] = [{**{k: v for k, v in r.items() if k not in ("highest", "lowest", "highest_ids", "lowest_ids", "teacher_id")},
+                            "teacher_name": teacher_names.get(r["teacher_id"]),
+                            "highest": {"score": r["highest"], **brief(r["highest_ids"])},
+                            "lowest": {"score": r["lowest"], **brief(r["lowest_ids"])}} for r in subject_classes[stat["subject"]]]
+    card = lambda sid: {"student_id": sid, "name": names.get(sid), "registration_no": student_map[sid].registration_no,
+                        "class_code": class_of[student_map[sid].class_id].code, "percentage": results[sid]["percentage"], "not_passed": results[sid]["not_passed"],
+                        "marks": [{"subject": m.subject, "score": m.score, "max": m.maximum_score, "absent": m.absent} for m in by_student[sid]]}
+    side = lambda sids: {"students": [card(sid) for sid in sids[:TIES]], "count": len(sids)}
+    topper_groups = [{"label": " & ".join(c.code for c in in_set) if in_set[0].grade >= 11 else "6th to 10th standard",
+                      "group_name": in_set[0].group_name if in_set[0].grade >= 11 else None, "topper": side(top), "lowest": side(low)}
+                     for in_set, top, low in picked]
 
     classes = sorted({student_map[sid].school_class.code for sid in results}, key=lambda c: (int("".join(ch for ch in c if ch.isdigit())[:2] or 0), c))
     return {"term": term, "academic_year": academic_year, "classes": classes, "enrollment_summary": enrollment_summary,
             "enrollment_total": enrollment_total, "subject_stats": subject_stats, "marks_distribution": marks_distribution,
             "subjects_failed_histogram": subjects_failed_histogram, "section_comparison": section_comparison,
-            "top_rank_holders": top_rank_holders}
+            "topper_groups": topper_groups}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import Card from "../ui/Card";
 import Icon from "../ui/Icon";
@@ -5,6 +6,7 @@ import Banner from "../portal/Banner";
 import StatCard from "../portal/StatCard";
 import { ContentSkeleton } from "../ui/Skeleton";
 import { useApiResource } from "../../hooks/useApiResource";
+import SubjectFailures from "./SubjectFailures";
 import { Columns, Donut, HBars, LineChart } from "../charts/Charts";
 
 const PASS_AVG = [
@@ -14,6 +16,43 @@ const PASS_AVG = [
 ];
 // Marks ranges, low → high on the one-hue ramp (darker = higher marks).
 const BAND_COLORS = { "Below 35": "var(--viz-band-1)", "35–59": "var(--viz-band-2)", "60–74": "var(--viz-band-3)", "75–89": "var(--viz-band-4)", "90–100": "var(--viz-band-5)" };
+
+const CLASS_GRID = "md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_repeat(5,minmax(0,1fr))]";
+
+/** One class of a teacher: its figures; clicking lists the students who failed. */
+function TeacherClassRow({ line: c, term, studentHref }) {
+  const [open, setOpen] = useState(false);
+  const canOpen = Boolean(studentHref) && c.failed > 0;
+  const figure = (label, value, tone = "text-navy/70") => (
+    <span className={`md:text-right tabular-nums ${tone}`}>
+      <span className="md:hidden font-normal text-navy/45">{label} </span>
+      {value}
+    </span>
+  );
+  return (
+    <div className="border-b border-navy/6 last:border-0">
+      <button
+        type="button"
+        disabled={!canOpen}
+        aria-expanded={canOpen ? open : undefined}
+        onClick={() => setOpen(!open)}
+        className={`w-full grid grid-cols-2 ${CLASS_GRID} gap-x-3 gap-y-1 px-3 py-2 text-sm text-left rounded-lg ${canOpen ? "hover:bg-navy/[0.04]" : ""} ${open ? "bg-navy/[0.04]" : ""}`}
+      >
+        <span className="flex items-center gap-1.5 font-medium text-navy">
+          {c.class_code}
+          {canOpen && <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} className="text-navy/40 shrink-0" />}
+        </span>
+        <span className="text-navy/70 truncate">{c.subject}</span>
+        {figure("Wrote", c.written)}
+        {figure("Failed", c.failed, c.failed ? "font-semibold text-red-600" : "text-navy/40")}
+        {figure("Only this subject", c.only_this ?? "—", c.only_this ? "font-semibold text-amber-700" : "text-navy/40")}
+        {figure("Pass", c.pass_percent == null ? "—" : `${c.pass_percent}%`)}
+        {figure("Avg", c.average_percent ?? "—")}
+      </button>
+      {open && <SubjectFailures term={term} classCode={c.class_code} subject={c.subject} studentHref={studentHref} />}
+    </div>
+  );
+}
 
 function Panel({ title, subtitle, children, className = "" }) {
   return (
@@ -245,19 +284,20 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
       </Panel>
 
       {!classCode && (data.teachers || []).length > 0 && (
-        <Panel title="Subject teachers" subtitle="Students failed in each teacher's subject, most first — tap a teacher for the class-wise split">
-          <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_repeat(4,minmax(0,1fr))] gap-3 px-3 pb-2 text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
+        <Panel title="Subject teachers" subtitle={`Students failed in each teacher's subject, most first. "Only this" = failed this subject but passed all the others. Tap a teacher for the classes${studentHref ? ", then a class for the students" : ""}.`}>
+          <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_repeat(5,minmax(0,1fr))] gap-3 px-3 pb-2 text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8">
             <span>Teacher</span>
             <span>Subject</span>
             <span className="text-right">Wrote</span>
             <span className="text-right">Failed</span>
+            <span className="text-right">Only this</span>
             <span className="text-right">Pass %</span>
             <span className="text-right">Average</span>
           </div>
           <div className="flex flex-col">
             {data.teachers.map((t) => (
               <details key={t.teacher_id ?? t.subjects.join()} className="group border-b border-navy/6 last:border-0">
-                <summary className="grid grid-cols-2 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_repeat(4,minmax(0,1fr))] gap-x-3 gap-y-1 px-3 py-2.5 cursor-pointer list-none text-sm hover:bg-navy/[0.03] rounded-lg">
+                <summary className="grid grid-cols-2 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_repeat(5,minmax(0,1fr))] gap-x-3 gap-y-1 px-3 py-2.5 cursor-pointer list-none text-sm hover:bg-navy/[0.03] rounded-lg">
                   <span className="flex items-center gap-1.5 font-medium text-navy min-w-0">
                     <Icon name="ChevronDown" size={14} className="shrink-0 text-navy/40 transition-transform group-open:rotate-180" />
                     <span className="truncate">{t.teacher_name || <span className="text-navy/45">Not assigned</span>}</span>
@@ -265,34 +305,23 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
                   <span className="text-navy/70 truncate">{t.subjects.join(", ")}</span>
                   <span className="md:text-right text-navy/70 tabular-nums"><span className="md:hidden text-navy/45">Wrote </span>{t.written}</span>
                   <span className="md:text-right"><span className="md:hidden text-navy/45">Failed </span>{failedCell(t.failed)}</span>
+                  <span className={`md:text-right tabular-nums ${t.only_this ? "font-semibold text-amber-700" : "text-navy/40"}`}><span className="md:hidden font-normal text-navy/45">Only this subject </span>{t.only_this ?? "—"}</span>
                   <span className="md:text-right text-navy/70 tabular-nums"><span className="md:hidden text-navy/45">Pass </span>{pct(t.pass_percent)}</span>
                   <span className="md:text-right text-navy/70 tabular-nums"><span className="md:hidden text-navy/45">Avg </span>{t.average_percent ?? "—"}</span>
                 </summary>
-                <div className="overflow-x-auto mb-2 md:ml-6">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-navy/8">
-                        <th className={th}>Class</th>
-                        <th className={th}>Subject</th>
-                        <th className={`${th} text-right`}>Wrote</th>
-                        <th className={`${th} text-right`}>Failed</th>
-                        <th className={`${th} text-right`}>Pass %</th>
-                        <th className={`${th} text-right`}>Average</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {t.classes.map((c) => (
-                        <tr key={`${c.class_code}-${c.subject}`} className="border-b border-navy/6 last:border-0">
-                          <td className="px-3 py-1.5 font-medium text-navy">{c.class_code}</td>
-                          <td className="px-3 py-1.5 text-navy/70">{c.subject}</td>
-                          <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{c.written}</td>
-                          <td className="px-3 py-1.5 text-right">{failedCell(c.failed)}</td>
-                          <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{pct(c.pass_percent)}</td>
-                          <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{c.average_percent ?? "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="mb-2 md:ml-6">
+                  <div className={`hidden md:grid ${CLASS_GRID} gap-3 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-navy/45 border-b border-navy/8`}>
+                    <span>Class</span>
+                    <span>Subject</span>
+                    <span className="text-right">Wrote</span>
+                    <span className="text-right">Failed</span>
+                    <span className="text-right">Only this</span>
+                    <span className="text-right">Pass %</span>
+                    <span className="text-right">Average</span>
+                  </div>
+                  {t.classes.map((c) => (
+                    <TeacherClassRow key={`${c.class_code}-${c.subject}`} line={c} term={term} studentHref={studentHref} />
+                  ))}
                 </div>
               </details>
             ))}

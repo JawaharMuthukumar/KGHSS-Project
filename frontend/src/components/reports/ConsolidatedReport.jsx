@@ -14,10 +14,17 @@ const pctText = (v) => (v == null ? "—" : `${v}%`);
 
 /**
  * School Result Summary (HM): one exam, every class that wrote it, on one page — for staff meetings and the office file.
- * `studentHref(id)`: where a student's name links to.
+ * `studentHref(id)`: where a student's name links to. `initialOpen` / `onOpenChange`: the opened subjects ("Tamil|Maths"),
+ * so the page can bring them back.
  * Same pass rule as Analytics and the CEO forms: the pass mark in every subject (absent = not passed).
  */
-export default function ConsolidatedReport({ term, studentHref }) {
+export default function ConsolidatedReport({ term, studentHref, initialOpen = "", onOpenChange }) {
+  const [openSubjects, setOpenSubjects] = useState(initialOpen.split("|").filter(Boolean));
+  const toggleSubject = (subject) => {
+    const next = openSubjects.includes(subject) ? openSubjects.filter((s) => s !== subject) : [...openSubjects, subject];
+    setOpenSubjects(next);
+    onOpenChange?.(next.join("|"));
+  };
   const sheet = useRef(null);
   const { data, loading, error } = useApiResource("/reports/consolidated", {
     query: { term },
@@ -136,7 +143,14 @@ export default function ConsolidatedReport({ term, studentHref }) {
               <span />
             </div>
             {data.subject_stats.map((s) => (
-              <SubjectRow key={s.subject} stat={s} term={term} studentHref={studentHref} />
+              <SubjectRow
+                key={s.subject}
+                stat={s}
+                term={term}
+                studentHref={studentHref}
+                open={openSubjects.includes(s.subject)}
+                onToggle={() => toggleSubject(s.subject)}
+              />
             ))}
           </Card>
         </Section>
@@ -266,14 +280,13 @@ function MoreTied({ side }) {
 }
 
 /** One subject: the whole-school figures; clicking opens its class-by-class highest and lowest marks below. */
-function SubjectRow({ stat: s, term, studentHref }) {
-  const [open, setOpen] = useState(false);
+function SubjectRow({ stat: s, term, studentHref, open, onToggle }) {
   const panelId = useId();
   return (
     <div className="border-b border-navy/6 last:border-0">
       <button
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={onToggle}
         aria-expanded={open}
         aria-controls={panelId}
         className={`w-full grid grid-cols-3 gap-y-2 gap-x-2 ${subjectGrid} px-4 py-3 text-sm text-navy/75 text-left sm:text-center hover:bg-navy/[0.04] ${open ? "bg-navy/[0.04]" : ""}`}

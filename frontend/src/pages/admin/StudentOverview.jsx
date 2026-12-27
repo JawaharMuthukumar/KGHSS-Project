@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "../../components/portal/ConfirmDialog";
 import ResetPasswordButton from "../../components/portal/ResetPasswordButton";
 import { inputClass } from "../../components/portal/FormField";
@@ -43,6 +43,8 @@ export default function StudentOverview() {
   const [busyDelete, setBusyDelete] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const navigate = useNavigate();
+  // "default" = this page was opened directly (a link or notification), so there is no page to go back to
+  const canGoBack = useLocation().key !== "default";
   const toast = useToast();
   const page = useRef(null);
   const card = useRef(null);
@@ -72,11 +74,21 @@ export default function StudentOverview() {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-4 print:hidden">
+        {canGoBack && (
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex items-center gap-1.5 text-sm font-semibold bg-navy text-white rounded-full px-4 py-2 hover:bg-navy-dark"
+          >
+            <Icon name="ArrowLeft" size={15} />
+            Back
+          </button>
+        )}
         <Link
           to={`/admin/students?class=${encodeURIComponent(profile.class_code)}`}
           className="flex items-center gap-1.5 text-sm font-semibold text-navy border border-navy/15 rounded-full px-4 py-2 hover:border-gold"
         >
-          <Icon name="ArrowLeft" size={15} />
+          {!canGoBack && <Icon name="ArrowLeft" size={15} />}
           {profile.class_code} students
         </Link>
         <div className="ml-auto flex flex-wrap gap-2">

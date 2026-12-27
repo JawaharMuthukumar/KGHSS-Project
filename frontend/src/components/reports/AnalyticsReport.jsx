@@ -17,6 +17,7 @@ const PASS_AVG = [
 // Marks ranges, low → high on the one-hue ramp (darker = higher marks).
 const BAND_COLORS = { "Below 35": "var(--viz-band-1)", "35–59": "var(--viz-band-2)", "60–74": "var(--viz-band-3)", "75–89": "var(--viz-band-4)", "90–100": "var(--viz-band-5)" };
 
+const classKey = (c) => `${c.class_code}-${c.subject}`; // one teacher per class + subject, so unique across teachers
 const CLASS_GRID = "md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_repeat(5,minmax(0,1fr))]";
 
 /** One class of a teacher: its figures; clicking lists the students who failed (the parent keeps one class open at a time). */
@@ -73,10 +74,17 @@ function Panel({ title, subtitle, children, className = "" }) {
 /**
  * HM analytics for one exam: the whole school (classCode empty) or one class — result split, boys vs girls,
  * marks ranges, the year's exam-to-exam flow, subject-wise results, class-wise and section comparison.
- * `studentHref(id)` (HM): a student's row opens that student's full page.
+ * `studentHref(id)` (HM): a student's row opens that student's full page. `initialOpen` / `onOpenChange`: the class open
+ * under Subject teachers, so the page can bring it back.
  */
-export default function AnalyticsReport({ term, classCode, onSelectClass, onPickTerm, studentHref }) {
-  const [openClass, setOpenClass] = useState(null); // the one class open under "Subject teachers"
+export default function AnalyticsReport({ term, classCode, onSelectClass, onPickTerm, studentHref, initialOpen = "", onOpenChange }) {
+  const [openClass, setOpenClass] = useState(initialOpen); // the one class open under "Subject teachers"
+  const [openAtStart] = useState(initialOpen); // its teacher starts open; after that the browser handles <details>
+  const toggleClass = (key) => {
+    const next = openClass === key ? "" : key;
+    setOpenClass(next);
+    onOpenChange?.(next);
+  };
   const { data, loading, error } = useApiResource("/reports/analytics", {
     query: { term, class_code: classCode || undefined },
     deps: [term, classCode],
@@ -302,7 +310,7 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
           </div>
           <div className="flex flex-col">
             {data.teachers.map((t) => (
-              <details key={t.teacher_id ?? t.subjects.join()} className="group border-b border-navy/6 last:border-0">
+              <details key={t.teacher_id ?? t.subjects.join()} open={t.classes.some((c) => classKey(c) === openAtStart)} className="group border-b border-navy/6 last:border-0">
                 <summary className="grid grid-cols-2 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_repeat(5,minmax(0,1fr))] gap-x-3 gap-y-1 px-3 py-2.5 cursor-pointer list-none text-sm hover:bg-navy/[0.03] rounded-lg">
                   <span className="flex items-center gap-1.5 font-medium text-navy min-w-0">
                     <Icon name="ChevronDown" size={14} className="shrink-0 text-navy/40 transition-transform group-open:rotate-180" />
@@ -326,7 +334,7 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
                     <span className="text-right">Average</span>
                   </div>
                   {t.classes.map((c) => {
-                    const key = `${c.class_code}-${c.subject}`; // one teacher per class + subject, so unique in the whole list
+                    const key = classKey(c);
                     return (
                       <TeacherClassRow
                         key={key}
@@ -334,7 +342,7 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
                         term={term}
                         studentHref={studentHref}
                         open={openClass === key}
-                        onToggle={() => setOpenClass(openClass === key ? null : key)}
+                        onToggle={() => toggleClass(key)}
                       />
                     );
                   })}

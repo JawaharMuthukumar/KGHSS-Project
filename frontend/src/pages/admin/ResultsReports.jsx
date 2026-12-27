@@ -26,15 +26,21 @@ const tabs = [
 export default function ResultsReports() {
   const { data: classes } = useApiResource("/classes");
   const [params, setParams] = useSearchParams();
-  const [classCode, setClassCode] = useState(ALL);
+  const [classCode, setClassCode] = useState(params.get("class") || ALL);
   // `?tab=analytics&term=…` lets the dashboard's Report Analytics card open straight on the right view.
   const [term, setTermState] = useState(params.get("term") || termsForGrade(null)[0]);
   const tab = tabs.some((t) => t.id === params.get("tab")) ? params.get("tab") : "mark-report";
-  const setTab = (id) => setParams({ tab: id, term }, { replace: true });
-  // The exam stays in the URL, so coming back from a student's page shows the same exam
+  // The view (tab, exam, class, opened rows) stays in the URL, so coming back from a student's page shows the same thing
+  const open = params.get("open") || "";
+  const syncUrl = (changes) => {
+    const view = { tab, term, class: classCode === ALL ? "" : classCode, open, ...changes };
+    setParams(Object.fromEntries(Object.entries(view).filter(([, v]) => v)), { replace: true });
+  };
+  const setOpen = (rows) => syncUrl({ open: rows });
+  const setTab = (id) => syncUrl({ tab: id, open: "" });
   const setTerm = (t) => {
     setTermState(t);
-    setParams({ tab, term: t }, { replace: true });
+    syncUrl({ term: t });
   };
   const studentHref = (id) => `/admin/students/${id}`;
   // With "All Classes" (school-wide / consolidated views) every exam name from both grade bands is offered.
@@ -43,7 +49,9 @@ export default function ResultsReports() {
   const selectClass = (code) => {
     setClassCode(code);
     const next = termsForGrade((classes || []).find((c) => c.code === code)?.grade);
-    if (!next.includes(term)) setTerm(next[0]);
+    const nextTerm = next.includes(term) ? term : next[0];
+    setTermState(nextTerm);
+    syncUrl({ class: code === ALL ? "" : code, term: nextTerm, open: "" });
   };
 
   const showAll = classCode === ALL;
@@ -131,6 +139,9 @@ export default function ResultsReports() {
       {tab === "mark-report" && !showAll && <ClassMarkReport classCode={classCode} term={term} />}
       {tab === "report-cards" && !showAll && <ClassReportCards classCode={classCode} />}
       {tab === "analytics" && <AnalyticsReport
+          key={classCode}
+          initialOpen={open}
+          onOpenChange={setOpen}
           term={term}
           studentHref={studentHref}
           classCode={showAll ? "" : classCode}
@@ -140,7 +151,7 @@ export default function ResultsReports() {
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />}
-      {tab === "consolidated" && <ConsolidatedReport key={term} term={term} studentHref={studentHref} />}
+      {tab === "consolidated" && <ConsolidatedReport term={term} studentHref={studentHref} initialOpen={open} onOpenChange={setOpen} />}
     </div>
   );
 }

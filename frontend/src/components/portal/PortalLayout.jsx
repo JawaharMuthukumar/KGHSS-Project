@@ -5,6 +5,7 @@ import ComplaintFab from "./ComplaintFab";
 import { useAuth } from "../../context/AuthContext";
 import { portalNav, roleLabels, mobileTabs, flatNav } from "./navConfig";
 import { selectTeacherClass, useMyTeacherProfile } from "../../hooks/useMyTeacherProfile";
+import { useScrollMemory } from "../../hooks/useScrollMemory";
 import { useAutoCapitalize } from "../../hooks/useAutoCapitalize";
 import { enableAppInstall } from "../../lib/installApp";
 import { enablePush, needsIosInstall, pushState, refreshPush } from "../../lib/push";
@@ -414,6 +415,7 @@ function PortalShell({ role }) {
   }, [role]);
 
   // Opening another page closes the More sheet.
+  useScrollMemory();
   useEffect(() => setMoreOpen(false), [pathname]);
 
   // Dark mode lives on <html> so drawers/toasts rendered outside the shell follow it;

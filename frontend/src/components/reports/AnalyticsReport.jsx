@@ -268,28 +268,32 @@ export default function AnalyticsReport({ term, classCode, onSelectClass, onPick
                   <span className="md:text-right text-navy/70 tabular-nums"><span className="md:hidden text-navy/45">Pass </span>{pct(t.pass_percent)}</span>
                   <span className="md:text-right text-navy/70 tabular-nums"><span className="md:hidden text-navy/45">Avg </span>{t.average_percent ?? "—"}</span>
                 </summary>
-                <table className="w-full text-sm mb-2 ml-0 md:ml-6 md:w-[calc(100%-1.5rem)]">
-                  <thead>
-                    <tr className="border-b border-navy/8">
-                      <th className={th}>Class</th>
-                      <th className={th}>Subject</th>
-                      <th className={`${th} text-right`}>Wrote</th>
-                      <th className={`${th} text-right`}>Failed</th>
-                      <th className={`${th} text-right`}>Pass %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {t.classes.map((c) => (
-                      <tr key={`${c.class_code}-${c.subject}`} className="border-b border-navy/6 last:border-0">
-                        <td className="px-3 py-1.5 font-medium text-navy">{c.class_code}</td>
-                        <td className="px-3 py-1.5 text-navy/70">{c.subject}</td>
-                        <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{c.written}</td>
-                        <td className="px-3 py-1.5 text-right">{failedCell(c.failed)}</td>
-                        <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{pct(c.pass_percent)}</td>
+                <div className="overflow-x-auto mb-2 md:ml-6">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-navy/8">
+                        <th className={th}>Class</th>
+                        <th className={th}>Subject</th>
+                        <th className={`${th} text-right`}>Wrote</th>
+                        <th className={`${th} text-right`}>Failed</th>
+                        <th className={`${th} text-right`}>Pass %</th>
+                        <th className={`${th} text-right`}>Average</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {t.classes.map((c) => (
+                        <tr key={`${c.class_code}-${c.subject}`} className="border-b border-navy/6 last:border-0">
+                          <td className="px-3 py-1.5 font-medium text-navy">{c.class_code}</td>
+                          <td className="px-3 py-1.5 text-navy/70">{c.subject}</td>
+                          <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{c.written}</td>
+                          <td className="px-3 py-1.5 text-right">{failedCell(c.failed)}</td>
+                          <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{pct(c.pass_percent)}</td>
+                          <td className="px-3 py-1.5 text-right text-navy/70 tabular-nums">{c.average_percent ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </details>
             ))}
           </div>
